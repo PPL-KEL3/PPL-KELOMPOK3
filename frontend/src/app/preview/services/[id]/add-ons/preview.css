@@ -295,22 +295,6 @@
   text-align: center;
 }
 
-.aopub-state__tag {
-  padding: 4px 11px;
-  border-radius: 999px;
-  background: #e6eee5;
-  color: #245c48;
-  font-size: 10.5px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.05em;
-}
-
-.aopub-state__tag--error {
-  background: #fcebe9;
-  color: #a9403a;
-}
-
 .aopub-state__icon {
   display: inline-flex;
   width: 56px;
@@ -345,10 +329,6 @@
 .aopub-skeleton-card {
   justify-items: stretch;
   text-align: left;
-}
-
-.aopub-skeleton-card .aopub-state__tag {
-  justify-self: center;
 }
 
 .aopub-skeleton__bar {

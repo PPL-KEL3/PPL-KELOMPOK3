@@ -9,9 +9,7 @@ import {
   RefreshIcon,
   XCircleIcon,
 } from '@/components/ui/AuthIcons'
-import { ApiError } from '@/lib/api'
-// TODO(TPR-50): hapus mock sementara ini dan sambungkan ke addOnApi saat endpoint CRUD siap.
-import { mockAddOnStore } from '@/lib/addon-mock'
+import { ApiError, addOnApi } from '@/lib/api'
 import type { AddOnItem } from '@/types/addon'
 import { AddOnList } from './AddOnList'
 
@@ -27,8 +25,7 @@ export function PublicAddOnsClient({ serviceId }: { serviceId: string }) {
   const load = useCallback(async () => {
     setState({ status: 'loading' })
     try {
-      // TODO(TPR-50): ganti mockAddOnStore.listByService dengan addOnApi.listByService saat endpoint CRUD siap.
-      const result = await mockAddOnStore.listByService(serviceId)
+      const result = await addOnApi.listByService(serviceId)
       setState({ status: 'ready', addOns: result.addOns })
     } catch (err) {
       if (
@@ -88,7 +85,6 @@ export function PublicAddOnsClient({ serviceId }: { serviceId: string }) {
             aria-busy="true"
             aria-label="Memuat layanan tambahan"
           >
-            <span className="aopub-state__tag">Memuat layanan tambahan</span>
             <div className="aopub-skeleton__bar" />
             <div className="aopub-skeleton__bar" />
           </div>
@@ -96,7 +92,6 @@ export function PublicAddOnsClient({ serviceId }: { serviceId: string }) {
 
         {state.status === 'not-found' && (
           <StatePanel
-            tag="Jasa tidak ditemukan"
             tone="error"
             icon={<XCircleIcon size={26} />}
             title="Jasa tidak ditemukan."
@@ -111,7 +106,6 @@ export function PublicAddOnsClient({ serviceId }: { serviceId: string }) {
 
         {state.status === 'error' && (
           <StatePanel
-            tag="Gagal memuat"
             tone="error"
             icon={<XCircleIcon size={26} />}
             title="Gagal memuat layanan tambahan."
@@ -131,7 +125,6 @@ export function PublicAddOnsClient({ serviceId }: { serviceId: string }) {
 
         {state.status === 'ready' && state.addOns.length === 0 && (
           <StatePanel
-            tag="Belum ada layanan tambahan"
             icon={<PackagePlusIcon size={26} />}
             title="Belum ada layanan tambahan aktif."
             text="Penyedia belum mengaktifkan layanan tambahan untuk jasa ini. Layanan tambahan nonaktif tidak ditampilkan."
@@ -157,7 +150,6 @@ export function PublicAddOnsClient({ serviceId }: { serviceId: string }) {
 }
 
 interface StatePanelProps {
-  tag: string
   icon: ReactNode
   title: string
   text: string
@@ -166,7 +158,6 @@ interface StatePanelProps {
 }
 
 function StatePanel({
-  tag,
   icon,
   title,
   text,
@@ -179,11 +170,6 @@ function StatePanel({
       role={tone === 'error' ? 'alert' : 'status'}
       data-testid="aopub-state"
     >
-      <span
-        className={`aopub-state__tag${tone === 'error' ? ' aopub-state__tag--error' : ''}`}
-      >
-        {tag}
-      </span>
       <span
         className={`aopub-state__icon${tone === 'error' ? ' aopub-state__icon--error' : ''}`}
         aria-hidden="true"

@@ -195,7 +195,6 @@ export function AddOnManagementClient() {
         <StatePanel
           tone="error"
           icon={<XCircleIcon size={22} />}
-          badge="Gagal memuat"
           title="Gagal memuat daftar jasa."
           text="Periksa koneksi lalu coba lagi. Tidak ada data contoh yang ditampilkan."
           action={
@@ -216,7 +215,6 @@ export function AddOnManagementClient() {
       return (
         <StatePanel
           icon={<BriefcaseIcon size={22} />}
-          badge="Belum punya jasa"
           title="Kamu belum punya jasa."
           text="Buat jasa dulu sebelum menambah layanan tambahan. Layanan tambahan selalu menempel pada salah satu jasa kamu."
           action={
@@ -237,7 +235,6 @@ export function AddOnManagementClient() {
         <StatePanel
           tone="error"
           icon={<XCircleIcon size={22} />}
-          badge="Gagal memuat"
           title="Gagal memuat layanan tambahan."
           text="Periksa koneksi lalu coba lagi. Tidak ada data contoh yang ditampilkan."
           action={
@@ -262,7 +259,6 @@ export function AddOnManagementClient() {
           )}
           <StatePanel
             icon={<PackagePlusIcon size={22} />}
-            badge="Belum ada add-on"
             title="Belum ada layanan tambahan untuk jasa ini."
             text='Tambahkan layanan ekstra pertama, misalnya "Pembersihan Talang" atau "Disinfektan", supaya pelanggan tahu pilihan dan biayanya.'
             action={
@@ -290,7 +286,6 @@ export function AddOnManagementClient() {
         {visibleAddOns.length === 0 ? (
           <StatePanel
             icon={<SearchIcon size={22} />}
-            badge="Hasil pencarian kosong"
             title="Tidak ada layanan tambahan cocok."
             text={renderFilterEmptyText()}
             action={
@@ -482,7 +477,6 @@ function InactiveServiceBanner() {
 
 interface StatePanelProps {
   icon: ReactNode
-  badge: string
   title: string
   text: string
   action: ReactNode
@@ -491,7 +485,6 @@ interface StatePanelProps {
 
 function StatePanel({
   icon,
-  badge,
   title,
   text,
   action,
@@ -503,11 +496,6 @@ function StatePanel({
       role={tone === 'error' ? 'alert' : 'status'}
       data-testid="ao-state"
     >
-      <span
-        className={`ao-state__badge${tone === 'error' ? ' ao-state__badge--error' : ''}`}
-      >
-        {badge}
-      </span>
       <span
         className={`ao-state__icon${tone === 'error' ? ' ao-state__icon--error' : ''}`}
       >

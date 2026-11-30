@@ -1,9 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useState } from 'react'
-import { ApiError, serviceApi } from '@/lib/api'
-// TODO(TPR-50): hapus mock sementara ini dan sambungkan ke addOnApi saat endpoint CRUD siap.
-import { mockAddOnStore } from '@/lib/addon-mock'
+import { ApiError, addOnApi, serviceApi } from '@/lib/api'
 import {
   hasAddOnErrors,
   normalizeAddOnName,
@@ -98,8 +96,7 @@ export function useAddOns(serviceId: string | null) {
     if (!serviceId) return
     let cancelled = false
 
-    // TODO(TPR-50): ganti mockAddOnStore.listMine dengan addOnApi.listMine saat endpoint CRUD siap.
-    mockAddOnStore
+    addOnApi
       .listMine(serviceId)
       .then((result) => {
         if (cancelled) return
@@ -159,8 +156,7 @@ export function useAddOns(serviceId: string | null) {
 
       setMutating(true)
       try {
-        // TODO(TPR-50): ganti mockAddOnStore.create dengan addOnApi.create saat endpoint CRUD siap.
-        const result = await mockAddOnStore.create({
+        const result = await addOnApi.create({
           serviceId,
           name: normalizeAddOnName(input.name),
           description: input.description.trim() || null,
@@ -195,8 +191,7 @@ export function useAddOns(serviceId: string | null) {
 
       setMutating(true)
       try {
-        // TODO(TPR-50): ganti mockAddOnStore.update dengan addOnApi.update saat endpoint CRUD siap.
-        const result = await mockAddOnStore.update(id, {
+        const result = await addOnApi.update(id, {
           name: normalizeAddOnName(input.name),
           description: input.description.trim() || null,
           price: parseAddOnPrice(input.price)!,
@@ -221,8 +216,7 @@ export function useAddOns(serviceId: string | null) {
     async (item: AddOnItem): Promise<AddOnActionResult> => {
       setMutating(true)
       try {
-        // TODO(TPR-50): ganti mockAddOnStore.update dengan addOnApi.update saat endpoint CRUD siap.
-        const result = await mockAddOnStore.update(item.id, {
+        const result = await addOnApi.update(item.id, {
           isActive: !item.isActive,
         })
         replaceInState(result.addOn)
@@ -252,8 +246,7 @@ export function useAddOns(serviceId: string | null) {
     async (item: AddOnItem): Promise<AddOnActionResult> => {
       setMutating(true)
       try {
-        // TODO(TPR-50): ganti mockAddOnStore.remove dengan addOnApi.remove saat endpoint CRUD siap.
-        await mockAddOnStore.remove(item.id)
+        await addOnApi.remove(item.id)
         setState((current) => ({
           ...current,
           addOns: current.addOns.filter((existing) => existing.id !== item.id),

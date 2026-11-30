@@ -590,22 +590,6 @@
   text-align: center;
 }
 
-.ao-state__badge {
-  padding: 3px 10px;
-  border-radius: 999px;
-  background: var(--auth-sage);
-  color: var(--auth-primary);
-  font-size: 10.5px;
-  font-weight: 800;
-  text-transform: uppercase;
-  letter-spacing: 0.04em;
-}
-
-.ao-state__badge--error {
-  background: var(--auth-danger-soft);
-  color: var(--auth-danger);
-}
-
 .ao-state__icon {
   display: inline-flex;
   width: 52px;
