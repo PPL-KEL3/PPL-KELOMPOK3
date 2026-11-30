@@ -270,6 +270,66 @@ function addOnNotFound(): AppError {
   )
 }
 
+function duplicateNameError(): AppError {
+  return new AppError(
+    409,
+    'DUPLICATE_ADDON_NAME',
+    'Nama layanan tambahan sudah dipakai di jasa ini.',
+    { name: 'Nama layanan tambahan sudah dipakai di jasa ini.' }
+  )
+}
+
+function sameName(a: string, b: string): boolean {
+  return a.trim().toLowerCase() === b.trim().toLowerCase()
+}
+
+// Kepemilikan jasa dicek di backend (pesan jelas) dan tetap dijaga RLS di database.
+async function assertServiceOwnedBy(
+  serviceId: string,
+  providerId: string,
+  accessToken: string
+): Promise<void> {
+  const { data, error } = await activeAddOnStore.findServiceOwner(
+    serviceId,
+    accessToken
+  )
+  if (error) throw mapAddOnDatabaseError('find_service_owner', error)
+  if (!data) {
+    throw new AppError(404, 'SERVICE_NOT_FOUND', 'Jasa tidak ditemukan.')
+  }
+  if (data.provider_id !== providerId) {
+    throw new AppError(
+      403,
+      'ADDON_OWNERSHIP_FORBIDDEN',
+      'Kamu tidak memiliki izin untuk mengelola layanan tambahan di jasa milik penyedia lain.'
+    )
+  }
+}
+
+async function loadOwnedAddOn(
+  id: string,
+  providerId: string,
+  accessToken: string
+): Promise<AddOnRow> {
+  const { data, error } = await activeAddOnStore.findById(id, accessToken)
+  if (error) throw mapAddOnDatabaseError('find_addon', error)
+  if (!data) throw addOnNotFound()
+  await assertServiceOwnedBy(data.service_id, providerId, accessToken)
+  return data
+}
+
+async function loadServiceAddOns(
+  serviceId: string,
+  accessToken: string
+): Promise<AddOnRow[]> {
+  const { data, error } = await activeAddOnStore.findByServiceId(
+    serviceId,
+    accessToken
+  )
+  if (error) throw mapAddOnDatabaseError('list_provider', error)
+  return data ?? []
+}
+
 export async function listPublicAddOns(serviceId: string): Promise<AddOnDto[]> {
   const visible = await activeAddOnStore.isServicePubliclyVisible(serviceId)
   if (visible.error) {
@@ -286,22 +346,26 @@ export async function listPublicAddOns(serviceId: string): Promise<AddOnDto[]> {
 
 export async function listProviderAddOns(
   serviceId: string,
-  _providerId: string,
+  providerId: string,
   accessToken: string
 ): Promise<AddOnDto[]> {
-  const { data, error } = await activeAddOnStore.findByServiceId(
-    serviceId,
-    accessToken
-  )
-  if (error) throw mapAddOnDatabaseError('list_provider', error)
-  return (data ?? []).map(mapAddOnRow)
+  await assertServiceOwnedBy(serviceId, providerId, accessToken)
+  const rows = await loadServiceAddOns(serviceId, accessToken)
+  return rows.map(mapAddOnRow)
 }
 
 export async function createAddOn(
   input: CreateAddOnInput,
-  _providerId: string,
+  providerId: string,
   accessToken: string
 ): Promise<AddOnDto> {
+  await assertServiceOwnedBy(input.serviceId, providerId, accessToken)
+
+  const existing = await loadServiceAddOns(input.serviceId, accessToken)
+  if (existing.some((row) => sameName(row.name, input.name))) {
+    throw duplicateNameError()
+  }
+
   const { data, error } = await activeAddOnStore.insert(input, accessToken)
   if (error) throw mapAddOnDatabaseError('create', error)
   if (!data) {
@@ -317,9 +381,20 @@ export async function createAddOn(
 export async function updateAddOn(
   id: string,
   input: UpdateAddOnInput,
-  _providerId: string,
+  providerId: string,
   accessToken: string
 ): Promise<AddOnDto> {
+  const current = await loadOwnedAddOn(id, providerId, accessToken)
+
+  if (input.name !== undefined && !sameName(input.name, current.name)) {
+    const siblings = await loadServiceAddOns(current.service_id, accessToken)
+    if (
+      siblings.some((row) => row.id !== id && sameName(row.name, input.name!))
+    ) {
+      throw duplicateNameError()
+    }
+  }
+
   const { data, error } = await activeAddOnStore.updateById(
     id,
     input,
@@ -332,9 +407,11 @@ export async function updateAddOn(
 
 export async function deleteAddOn(
   id: string,
-  _providerId: string,
+  providerId: string,
   accessToken: string
 ): Promise<AddOnDto> {
+  await loadOwnedAddOn(id, providerId, accessToken)
+
   const { data, error } = await activeAddOnStore.softDeleteById(id, accessToken)
   if (error) throw mapAddOnDatabaseError('delete', error)
   if (!data) throw addOnNotFound()
