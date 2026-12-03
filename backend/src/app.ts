@@ -7,6 +7,7 @@ import providerRoutes from './routes/provider.routes'
 import categoryRoutes from './routes/category.routes'
 import serviceRoutes from './routes/service.routes'
 import providerProfileRoutes from './routes/provider-profile.routes'
+import providerAvailabilityRoutes from './routes/provider-availability.routes'
 import packageRoutes from './routes/package.routes'
 import portfolioRoutes from './routes/portfolio.routes'
 import bookingRoutes from './routes/booking.routes'
@@ -32,6 +33,7 @@ app.use('/api', providerRoutes)
 app.use('/api', categoryRoutes)
 app.use('/api', serviceRoutes)
 app.use('/api', providerProfileRoutes)
+app.use('/api', providerAvailabilityRoutes)
 app.use('/api', packageRoutes)
 app.use('/api', portfolioRoutes)
 app.use('/api', bookingRoutes)

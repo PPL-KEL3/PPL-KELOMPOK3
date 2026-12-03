@@ -9,6 +9,11 @@ import type { PackageItem } from '@/types/package'
 import type { PortfolioContentType, PortfolioItem } from '@/types/portfolio'
 import type { ServiceItem } from '@/types/service'
 import type { BookingDetailData, BookingDraft } from '@/types/booking'
+import type {
+  ProviderAvailabilityRange,
+  SlotAvailabilityPayload,
+  TimeOffPayload,
+} from '@/types/availability'
 import type { BookingRequirementsValue } from '@/types/booking-requirements'
 import type {
   FavoriteItem,
@@ -577,6 +582,68 @@ export const providerProfileApi = {
   getPublic(providerId: string) {
     return request<PublicProviderResult>(
       `/providers/${encodeURIComponent(providerId)}`
+    )
+  },
+}
+
+export interface AvailabilityResult {
+  availability: ProviderAvailabilityRange
+}
+
+export interface AvailabilityMutationResult {
+  operatingHours?: OperatingHours
+  timeOff?: { startDate: string; endDate: string; reason: string | null }
+  slot?: { workDate: string; time: string; isAvailable: boolean }
+  message: string
+}
+
+export const availabilityApi = {
+  getMine(from: string, to: string) {
+    return request<AvailabilityResult>(
+      `/providers/me/availability?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`
+    )
+  },
+
+  getPublic(providerId: string, from: string, to: string) {
+    return request<AvailabilityResult>(
+      `/providers/${encodeURIComponent(providerId)}/availability?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`
+    )
+  },
+
+  updateSchedule(operatingHours: OperatingHours) {
+    return request<AvailabilityMutationResult>(
+      '/providers/me/availability/schedule',
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ operatingHours }),
+      }
+    )
+  },
+
+  createTimeOff(input: TimeOffPayload) {
+    return request<AvailabilityMutationResult>(
+      '/providers/me/availability/time-off',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    )
+  },
+
+  removeTimeOff(date: string) {
+    return request<AvailabilityMutationResult>(
+      `/providers/me/availability/time-off/${encodeURIComponent(date)}`,
+      { method: 'DELETE' }
+    )
+  },
+
+  updateSlot(input: SlotAvailabilityPayload) {
+    return request<AvailabilityMutationResult>(
+      '/providers/me/availability/slots',
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      }
     )
   },
 }

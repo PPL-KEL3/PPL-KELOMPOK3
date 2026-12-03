@@ -32,6 +32,41 @@ export default function ProviderDashboardPage() {
             backend.
           </p>
         </article>
+<<<<<<< Updated upstream
+=======
+
+        <article className="dash-card">
+          <span className="dash-card__eyebrow">Pesanan masuk</span>
+          <h2>Lihat customer yang memesan</h2>
+          <p>
+            Pantau customer, jasa, jadwal pengerjaan, harga, dan status booking
+            yang masuk ke layananmu.
+          </p>
+          <Link
+            href="/provider/dashboard/bookings"
+            className="dash-logout"
+            style={{ display: 'inline-flex', marginTop: '16px', textDecoration: 'none' }}
+          >
+            Lihat Pesanan Masuk
+          </Link>
+        </article>
+
+        <article className="dash-card">
+          <span className="dash-card__eyebrow">Jadwal &amp; ketersediaan</span>
+          <h2>Atur waktu kerja dan libur</h2>
+          <p>
+            Tentukan jam operasional, tutup slot yang belum dipesan, dan tandai
+            waktu libur agar pelanggan hanya memesan pada waktu yang tepat.
+          </p>
+          <Link
+            href="/provider/dashboard/schedule"
+            className="dash-logout"
+            style={{ display: 'inline-flex', marginTop: '16px', textDecoration: 'none' }}
+          >
+            Kelola Jadwal
+          </Link>
+        </article>
+>>>>>>> Stashed changes
       </section>
     </DashboardShell>
   )

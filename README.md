@@ -177,6 +177,28 @@ Jangan meng-hardcode akun pada source code. Buat akun uji langsung di project Su
 - Logout memanggil Supabase untuk mencabut sesi dan menghapus cookie.
 - Pesan error ke pengguna tidak memuat detail internal Supabase.
 
+## Jadwal & Ketersediaan Penyedia
+
+Fitur pengelolaan jadwal (TPR-12) menambahkan halaman
+`/provider/dashboard/schedule` serta endpoint:
+
+- `GET /api/providers/me/availability`
+- `PATCH /api/providers/me/availability/schedule`
+- `POST /api/providers/me/availability/time-off`
+- `DELETE /api/providers/me/availability/time-off/:date`
+- `PATCH /api/providers/me/availability/slots`
+- `GET /api/providers/:id/availability`
+
+Jalankan migrasi berikut pada database Supabase sebelum menggunakan fitur:
+
+```text
+supabase/migrations/20261202000000_provider_availability.sql
+```
+
+Migrasi tersebut membuat tabel pengecualian jadwal, aturan RLS, dan trigger
+proteksi agar slot yang sudah memiliki booking aktif tidak dapat ditutup atau
+dibuat bentrok.
+
 ## Catatan Pengembangan
 
 Saat ini autentikasi, login, registrasi, reset password, dan pengalihan berbasis role sudah tersedia. Fitur dashboard lengkap berdasarkan Product Backlog (24 PBI) akan diimplementasikan pada sprint berikutnya.
