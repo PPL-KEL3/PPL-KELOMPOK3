@@ -1,14 +1,12 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from 'react'
-import { usePathname } from 'next/navigation'
 import { useAuth } from '@/components/auth/AuthProvider'
 import { LokaLogo } from '@/components/ui/LokaLogo'
 import { CloseIcon, MenuIcon } from '@/components/ui/AuthIcons'
 import { ProviderSidebar } from './ProviderSidebar'
 import { ProviderSidebarProvider } from './ProviderSidebarContext'
 
-const VERIFICATION_PATH = '/provider/verification'
 const MOBILE_QUERY = '(max-width: 900px)'
 
 function SidebarFrame({ children }: { children: ReactNode }) {
@@ -120,13 +118,10 @@ function SidebarFrame({ children }: { children: ReactNode }) {
 
 export function ProviderSidebarLayout({ children }: { children: ReactNode }) {
   const { user } = useAuth()
-  const pathname = usePathname()
 
   const showSidebar =
     user?.role === 'provider' &&
-    user.providerVerificationStatus === 'verified' &&
-    pathname !== VERIFICATION_PATH &&
-    !pathname.startsWith(`${VERIFICATION_PATH}/`)
+    user.providerVerificationStatus === 'verified'
 
   if (!showSidebar) return <>{children}</>
 

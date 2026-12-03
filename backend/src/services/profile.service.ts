@@ -84,7 +84,10 @@ export async function getProfileForUser(
     )
   }
 
-  const providerVerificationStatus = row.role === 'provider' ? 'verified' : null
+  const providerVerificationStatus =
+    row.role === 'provider' && isProviderStatus(row.provider_verification_status)
+      ? row.provider_verification_status
+      : null
 
   const email = row.email || fallbackEmail
   const fullName = row.full_name?.trim() || email.split('@')[0] || 'Pengguna LOKA'
@@ -107,7 +110,9 @@ export function redirectPathFor(profile: AuthProfile): string {
     case 'admin':
       return '/admin/dashboard'
     case 'provider':
-      return '/provider/dashboard'
+      return profile.providerVerificationStatus === 'verified'
+        ? '/provider/dashboard'
+        : '/provider/verification'
     default:
       throw new AppError(
         403,

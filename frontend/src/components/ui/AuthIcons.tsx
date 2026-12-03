@@ -212,6 +212,15 @@ export function PackageIcon(props: IconProps) {
   )
 }
 
+export function CalendarIcon(props: IconProps) {
+  return (
+    <svg {...base(props)}>
+      <rect x="3" y="4" width="18" height="17" rx="2" />
+      <path d="M16 2v4M8 2v4M3 10h18" />
+    </svg>
+  )
+}
+
 export function ImageIcon(props: IconProps) {
   return (
     <svg {...base(props)}>

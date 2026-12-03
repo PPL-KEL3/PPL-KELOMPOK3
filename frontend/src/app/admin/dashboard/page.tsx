@@ -33,6 +33,24 @@ export default function AdminDashboardPage() {
           </article>
 
         <article className="dash-card">
+          <span className="dash-card__eyebrow">Provider Management</span>
+          <h2>Antrean Verifikasi Penyedia</h2>
+          <p>
+            Periksa data identitas, profil usaha, dan dokumen penyedia sebelum
+            akun ditampilkan kepada pelanggan.
+          </p>
+          <div style={{ marginTop: '16px' }}>
+            <Link
+              href="/admin/providers/verification"
+              className="dash-logout"
+              style={{ display: 'inline-flex', textDecoration: 'none' }}
+            >
+              Buka Verifikasi Penyedia
+            </Link>
+          </div>
+        </article>
+
+        <article className="dash-card">
           <span className="dash-card__eyebrow">Pembayaran</span>
           <h2>Antrean Verifikasi Pembayaran</h2>
           <p>

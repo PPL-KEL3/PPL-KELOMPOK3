@@ -164,8 +164,8 @@ Backend health check: http://localhost:4000/api/health
 ### 5. Menguji tiap role
 
 - Customer: buka `/register`, pilih Customer, daftar, verifikasi email bila diminta, lalu login. Pengguna diarahkan ke `/customer/dashboard`.
-- Provider: buka `/register`, pilih Penyedia Jasa. Provider langsung diarahkan ke `/provider/dashboard` tanpa menunggu verifikasi admin.
-- Admin: daftarkan akun biasa melalui Supabase Dashboard atau registrasi, lalu ubah role menjadi `admin` dengan SQL di atas. Login diarahkan ke `/admin/dashboard`.
+- Provider: buka `/register`, pilih Penyedia Jasa. Provider baru diarahkan ke `/provider/verification` untuk melengkapi profil dan mengirim data/dokumen verifikasi. Setelah admin menyetujui, provider dapat masuk ke `/provider/dashboard`.
+- Admin: daftarkan akun biasa melalui Supabase Dashboard atau registrasi, lalu ubah role menjadi `admin` dengan SQL di atas. Login diarahkan ke `/admin/dashboard`, lalu buka `/admin/providers/verification` untuk memproses pengajuan.
 
 Jangan meng-hardcode akun pada source code. Buat akun uji langsung di project Supabase Anda.
 
@@ -176,6 +176,34 @@ Jangan meng-hardcode akun pada source code. Buat akun uji langsung di project Su
 - Setiap endpoint terlindungi memakai middleware `requireAuth`; middleware Next.js hanya lapisan UX.
 - Logout memanggil Supabase untuk mencabut sesi dan menghapus cookie.
 - Pesan error ke pengguna tidak memuat detail internal Supabase.
+
+## Verifikasi Penyedia Jasa
+
+Fitur verifikasi penyedia (TPR-11) menambahkan halaman:
+
+- Provider: `/provider/verification`
+- Admin: `/admin/providers/verification`
+
+Endpoint utama:
+
+- `GET /api/provider/verification`
+- `POST /api/provider/verification/upload-url`
+- `POST /api/provider/verification`
+- `POST /api/provider/verification/withdraw`
+- `GET /api/admin/provider-verifications`
+- `GET /api/admin/provider-verifications/:id`
+- `POST /api/admin/provider-verifications/:id/approve`
+- `POST /api/admin/provider-verifications/:id/reject`
+
+Jalankan migrasi berikut pada database Supabase sebelum menggunakan fitur:
+
+```text
+supabase/migrations/20261203000000_provider_verification.sql
+```
+
+Migrasi tersebut membuat tabel pengajuan, bucket privat `provider-verification`,
+aturan RLS, sinkronisasi status profil, serta pembatasan visibilitas publik agar
+hanya penyedia berstatus `verified` yang dapat tampil di katalog.
 
 ## Jadwal & Ketersediaan Penyedia
 

@@ -12,7 +12,7 @@ import {
   type CreatePackageInput,
   type UpdatePackageInput,
 } from '../services/package.service'
-import { requireProvider } from './service.routes'
+import { requireProvider, requireVerifiedProvider } from './service.routes'
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -177,7 +177,7 @@ export function createPackageRouter(
   router.post(
     '/packages',
     authMiddleware,
-    requireProvider,
+    requireVerifiedProvider,
     asyncHandler(async (req, res) => {
       const payload = parseCreatePayload(requestBody(req))
       const pkg = await createPackage(payload, req.auth!.profile.id, req.auth!.accessToken)
@@ -192,7 +192,7 @@ export function createPackageRouter(
   router.patch(
     '/packages/:id',
     authMiddleware,
-    requireProvider,
+    requireVerifiedProvider,
     asyncHandler(async (req, res) => {
       const id = parsePackageId(req.params.id)
       const payload = parseUpdatePayload(requestBody(req))
@@ -209,7 +209,7 @@ export function createPackageRouter(
   router.delete(
     '/packages/:id',
     authMiddleware,
-    requireProvider,
+    requireVerifiedProvider,
     asyncHandler(async (req, res) => {
       const id = parsePackageId(req.params.id)
       const pkg = await deletePackage(id, req.auth!.profile.id, req.auth!.accessToken)

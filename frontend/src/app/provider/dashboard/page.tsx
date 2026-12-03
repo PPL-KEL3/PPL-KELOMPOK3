@@ -1,4 +1,5 @@
 import type { Metadata } from 'next'
+import Link from 'next/link'
 import { DashboardShell } from '@/components/dashboard/DashboardShell'
 
 export const metadata: Metadata = {
@@ -32,8 +33,6 @@ export default function ProviderDashboardPage() {
             backend.
           </p>
         </article>
-<<<<<<< Updated upstream
-=======
 
         <article className="dash-card">
           <span className="dash-card__eyebrow">Pesanan masuk</span>
@@ -66,7 +65,22 @@ export default function ProviderDashboardPage() {
             Kelola Jadwal
           </Link>
         </article>
->>>>>>> Stashed changes
+
+        <article className="dash-card">
+          <span className="dash-card__eyebrow">Verifikasi akun</span>
+          <h2>Status dan riwayat verifikasi</h2>
+          <p>
+            Lihat status pengajuan, dokumen yang tersimpan, dan riwayat
+            keputusan admin untuk akun penyedia jasa kamu.
+          </p>
+          <Link
+            href="/provider/verification"
+            className="dash-logout"
+            style={{ display: 'inline-flex', marginTop: '16px', textDecoration: 'none' }}
+          >
+            Buka Verifikasi
+          </Link>
+        </article>
       </section>
     </DashboardShell>
   )
