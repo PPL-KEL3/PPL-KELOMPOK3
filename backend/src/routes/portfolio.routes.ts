@@ -16,7 +16,7 @@ import {
   type UpdatePortfolioInput,
   type UploadUrlInput,
 } from '../services/portfolio.service'
-import { requireProvider, requireVerifiedProvider } from './service.routes'
+import { requireProvider } from './service.routes'
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -192,7 +192,7 @@ export function createPortfolioRouter(
   router.post(
     '/providers/me/portfolio/upload-url',
     authMiddleware,
-    requireVerifiedProvider,
+    requireProvider,
     asyncHandler(async (req, res) => {
       const payload = parseUploadUrlPayload(requestBody(req))
       const result = await createUploadUrl(
@@ -207,7 +207,7 @@ export function createPortfolioRouter(
   router.post(
     '/providers/me/portfolio',
     authMiddleware,
-    requireVerifiedProvider,
+    requireProvider,
     asyncHandler(async (req, res) => {
       const body = requestBody(req)
       let payload: CreatePortfolioInput
@@ -238,7 +238,7 @@ export function createPortfolioRouter(
   router.patch(
     '/providers/me/portfolio/:id',
     authMiddleware,
-    requireVerifiedProvider,
+    requireProvider,
     asyncHandler(async (req, res) => {
       const body = requestBody(req)
       let id: string
@@ -269,7 +269,7 @@ export function createPortfolioRouter(
   router.delete(
     '/providers/me/portfolio/:id',
     authMiddleware,
-    requireVerifiedProvider,
+    requireProvider,
     asyncHandler(async (req, res) => {
       const id = parsePortfolioId(req.params.id)
       const { item, fileCleanupFailed } = await deletePortfolioItem(

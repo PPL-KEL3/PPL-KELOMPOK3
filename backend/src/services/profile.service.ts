@@ -110,9 +110,7 @@ export function redirectPathFor(profile: AuthProfile): string {
     case 'admin':
       return '/admin/dashboard'
     case 'provider':
-      return profile.providerVerificationStatus === 'verified'
-        ? '/provider/dashboard'
-        : '/provider/verification'
+      return '/provider/dashboard'
     default:
       throw new AppError(
         403,

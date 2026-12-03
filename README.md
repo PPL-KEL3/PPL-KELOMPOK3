@@ -164,7 +164,7 @@ Backend health check: http://localhost:4000/api/health
 ### 5. Menguji tiap role
 
 - Customer: buka `/register`, pilih Customer, daftar, verifikasi email bila diminta, lalu login. Pengguna diarahkan ke `/customer/dashboard`.
-- Provider: buka `/register`, pilih Penyedia Jasa. Provider baru diarahkan ke `/provider/verification` untuk melengkapi profil dan mengirim data/dokumen verifikasi. Setelah admin menyetujui, provider dapat masuk ke `/provider/dashboard`.
+- Provider: buka `/register`, pilih Penyedia Jasa. Provider langsung masuk ke `/provider/dashboard` dan tetap dapat mengelola profil, layanan, paket, portofolio, serta jadwal. Data tersebut baru tampil ke publik setelah provider mengirim verifikasi dan admin menyetujui pengajuannya.
 - Admin: daftarkan akun biasa melalui Supabase Dashboard atau registrasi, lalu ubah role menjadi `admin` dengan SQL di atas. Login diarahkan ke `/admin/dashboard`, lalu buka `/admin/providers/verification` untuk memproses pengajuan.
 
 Jangan meng-hardcode akun pada source code. Buat akun uji langsung di project Supabase Anda.
@@ -199,11 +199,15 @@ Jalankan migrasi berikut pada database Supabase sebelum menggunakan fitur:
 
 ```text
 supabase/migrations/20261203000000_provider_verification.sql
+supabase/migrations/20261203000001_fix_public_service_policy.sql
+supabase/migrations/20261204000000_provider_management_without_verification.sql
 ```
 
 Migrasi tersebut membuat tabel pengajuan, bucket privat `provider-verification`,
 aturan RLS, sinkronisasi status profil, serta pembatasan visibilitas publik agar
-hanya penyedia berstatus `verified` yang dapat tampil di katalog.
+hanya penyedia berstatus `verified` yang dapat tampil di katalog. Migrasi
+`20261204000000` memastikan penyedia belum terverifikasi tetap dapat mengelola
+layanan, paket, dan portofolio, tetapi datanya belum tampil ke publik.
 
 ## Jadwal & Ketersediaan Penyedia
 

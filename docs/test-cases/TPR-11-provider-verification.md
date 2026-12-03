@@ -41,7 +41,7 @@
 | **TC-VER-16** | Negatif (Final State) | Pengajuan yang sudah final tidak dapat diproses ulang | Pengajuan sudah `approved`. | Panggil endpoint reject/approve kembali. | Status `409 VERIFICATION_ALREADY_REVIEWED`; riwayat keputusan lama tidak berubah. |
 | **TC-VER-17** | Negatif (Otorisasi Admin) | Customer dan provider tidak dapat membuka antrean admin | Login sebagai customer/provider. | Panggil `GET /api/admin/provider-verifications`. | Status `403 FORBIDDEN`. |
 | **TC-VER-18** | Negatif (Otorisasi Provider) | Admin dan customer tidak dapat memakai endpoint provider | Login sebagai admin/customer. | Panggil `GET /api/provider/verification`. | Status `403 FORBIDDEN`. |
-| **TC-SVC-02** | Regresi (Visibilitas) | Penyedia belum terverifikasi tidak dapat mengelola layanan | Provider berstatus `pending`. | Panggil `POST /api/services`. | Status `403 PROVIDER_NOT_VERIFIED`; layanan tidak dibuat dan tidak tampil ke publik. |
+| **TC-SVC-02** | Regresi (Visibilitas) | Penyedia belum terverifikasi tetap dapat mengelola layanan, tetapi layanan belum tampil ke publik | Provider berstatus `pending`. | Panggil `POST /api/services`, lalu cek `GET /api/services` sebagai publik. | `POST` berhasil `201 Created`; layanan tersimpan dan dapat dikelola provider, tetapi tidak muncul di katalog publik sampai status `verified`. |
 
 ---
 
@@ -74,4 +74,4 @@ npm run test:tpr11
 | **TC-VER-16** | Review ulang pengajuan final | `409 VERIFICATION_ALREADY_REVIEWED`. | **PASS** |
 | **TC-VER-17** | Customer/provider membuka endpoint admin | `403 FORBIDDEN`. | **PASS** |
 | **TC-VER-18** | Admin/customer membuka endpoint provider | `403 FORBIDDEN`. | **PASS** |
-| **TC-SVC-02** | Regresi layanan untuk provider pending | `403 PROVIDER_NOT_VERIFIED`. | **PASS** |
+| **TC-SVC-02** | Regresi layanan untuk provider pending | `201 Created`; data tersimpan, tetapi RLS publik hanya menampilkan layanan provider `verified`. | **PASS** |

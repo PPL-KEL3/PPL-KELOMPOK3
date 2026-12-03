@@ -364,6 +364,27 @@ drop function if exists public.request_provider_verification();
 -- 7. Visibilitas publik hanya untuk penyedia terverifikasi
 -- ---------------------------------------------------------------------------
 
+-- Anonim tidak memiliki privilege kolom `role` pada profiles. Semua policy yang
+-- dapat dievaluasi oleh anon harus memakai fungsi security definer ini,
+-- bukan subquery langsung ke public.profiles.
+create or replace function public.is_admin_user()
+returns boolean
+language sql
+stable
+security definer
+set search_path = public
+as $$
+  select exists (
+    select 1
+    from public.profiles p
+    where p.id = auth.uid()
+      and p.role = 'admin'
+  );
+$$;
+
+revoke all on function public.is_admin_user() from public;
+grant execute on function public.is_admin_user() to anon, authenticated;
+
 create or replace function public.is_verified_provider(p_profile_id uuid)
 returns boolean
 language sql
@@ -401,10 +422,7 @@ create policy "services_select_public_or_owner"
   using (
     (is_active = true and public.is_verified_provider(provider_id))
     or auth.uid() = provider_id
-    or exists (
-      select 1 from public.profiles
-      where profiles.id = auth.uid() and profiles.role = 'admin'
-    )
+    or public.is_admin_user()
   );
 
 drop policy if exists "services_insert_verified_provider" on public.services;

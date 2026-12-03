@@ -19,9 +19,15 @@ import { sendError } from './lib/http'
 
 const app = express()
 
+const frontendOrigin = process.env.FRONTEND_URL?.trim() || 'http://localhost:3000'
+const isDevelopment = process.env.NODE_ENV !== 'production'
+
 app.use(
   cors({
-    origin: process.env.FRONTEND_URL || 'http://localhost:3000',
+    // Development is often opened through localhost, 127.0.0.1, or a LAN IP.
+    // Reflect the request origin locally so login/API calls are not blocked by
+    // CORS; production remains restricted to FRONTEND_URL.
+    origin: isDevelopment ? true : frontendOrigin,
     credentials: true,
   })
 )

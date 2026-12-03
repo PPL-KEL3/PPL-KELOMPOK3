@@ -250,6 +250,7 @@ export function ProviderDashboardClient() {
   }
 
   const firstName = user?.fullName.split(' ').filter(Boolean)[0] ?? 'Penyedia'
+  const isVerified = user?.providerVerificationStatus === 'verified'
   const availabilityDays = data?.availability?.days ?? []
   const availableSlots = availabilityDays.reduce(
     (total, day) => total + (day.isOpen && !day.isDayOff ? day.availableCount : 0),
@@ -314,7 +315,18 @@ export function ProviderDashboardClient() {
             </div>
 
             <div className="pd-alerts">
-              {data.profile && !data.profile.isPublic && (
+              {!isVerified && (
+                <Link href="/provider/verification" className="pd-alert pd-alert--warning">
+                  <AlertIcon size={17} />
+                  <span>
+                    Akun kamu belum terverifikasi. Kamu tetap dapat mengelola
+                    layanan, paket, portofolio, dan jadwal, tetapi semuanya belum
+                    tampil kepada pelanggan sampai admin menyetujui verifikasi.
+                  </span>
+                  <ArrowRightIcon size={14} />
+                </Link>
+              )}
+              {isVerified && data.profile && !data.profile.isPublic && (
                 <Link href="/provider/profile" className="pd-alert pd-alert--warning">
                   <AlertIcon size={17} />
                   <span>

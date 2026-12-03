@@ -119,9 +119,7 @@ function SidebarFrame({ children }: { children: ReactNode }) {
 export function ProviderSidebarLayout({ children }: { children: ReactNode }) {
   const { user } = useAuth()
 
-  const showSidebar =
-    user?.role === 'provider' &&
-    user.providerVerificationStatus === 'verified'
+  const showSidebar = user?.role === 'provider'
 
   if (!showSidebar) return <>{children}</>
 
