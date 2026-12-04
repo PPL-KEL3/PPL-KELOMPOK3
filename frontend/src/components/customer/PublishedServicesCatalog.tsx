@@ -1,12 +1,14 @@
 'use client'
 
-import { useMemo, useState } from 'react'
 import Link from 'next/link'
 import { formatRupiah } from '@/data/mock-services'
-import { useServices } from '@/hooks/useServices'
 import { useFavorites } from '@/hooks/useFavorites'
+import {
+  useServiceSearch,
+  type ServiceSearchKey,
+} from '@/hooks/useServiceSearch'
 import { HeartIcon } from '@/components/ui/AuthIcons'
-import type { ServiceItem, ServiceSearchFilters } from '@/types/service'
+import type { ServiceItem } from '@/types/service'
 
 const RADIUS_OPTIONS = [
   { value: '', label: 'Semua Radius' },
@@ -34,42 +36,6 @@ function MapPinIcon() {
   )
 }
 
-function matchesLocationAndRadius(
-  service: ServiceItem,
-  locationQuery: string,
-  radiusFilter: string
-): boolean {
-  const normalizedLocation = locationQuery.trim().toLowerCase()
-  const maxRadius = radiusFilter ? Number(radiusFilter) : null
-
-  const areas = service.serviceAreas ?? []
-  const primaryArea = (service.serviceArea ?? '').toLowerCase()
-
-  if (normalizedLocation) {
-    const matchesPrimary = primaryArea.includes(normalizedLocation)
-    const matchesAreaItem = areas.some((area) =>
-      area.areaName.toLowerCase().includes(normalizedLocation)
-    )
-    if (!matchesPrimary && !matchesAreaItem) {
-      return false
-    }
-  }
-
-  if (maxRadius !== null && Number.isFinite(maxRadius)) {
-    if (areas.length === 0) return false
-    const matchingAreas = normalizedLocation
-      ? areas.filter((area) =>
-          area.areaName.toLowerCase().includes(normalizedLocation)
-        )
-      : areas
-
-    const candidateAreas = matchingAreas.length > 0 ? matchingAreas : areas
-    return candidateAreas.some((area) => area.radiusKm <= maxRadius)
-  }
-
-  return true
-}
-
 function formatServiceLocationLabel(service: ServiceItem): string {
   const areaLabel = service.serviceArea?.trim()
   const firstArea = service.serviceAreas?.[0]
@@ -86,55 +52,22 @@ function formatServiceLocationLabel(service: ServiceItem): string {
 }
 
 export function PublishedServicesCatalog() {
-  const { publicServices, categories, loading } = useServices()
+  const {
+    filters,
+    services,
+    totalAvailable,
+    categories,
+    loading,
+    searching,
+    error,
+    hasActiveFilters,
+    updateFilter,
+    removeFilter,
+    resetFilters,
+  } = useServiceSearch()
+
   const { isFavorite, getFavoriteByTarget, addFavorite, removeFavorite } =
     useFavorites('service')
-
-  const [filters, setFilters] = useState<ServiceSearchFilters>({
-    q: '',
-    categoryId: '',
-    location: '',
-    radiusKm: '',
-  })
-
-  const filteredServices = useMemo(() => {
-    const keyword = filters.q.trim().toLowerCase()
-
-    return publicServices.filter((service) => {
-      if (keyword) {
-        const haystack = [
-          service.name,
-          service.description,
-          service.categoryName,
-          service.providerName ?? '',
-          service.businessName ?? '',
-          service.serviceArea ?? '',
-        ]
-          .join(' ')
-          .toLowerCase()
-        if (!haystack.includes(keyword)) {
-          return false
-        }
-      }
-
-      if (filters.categoryId && service.categoryId !== filters.categoryId) {
-        return false
-      }
-
-      return matchesLocationAndRadius(
-        service,
-        filters.location,
-        filters.radiusKm
-      )
-    })
-  }, [publicServices, filters])
-
-  const hasActiveFilters = Boolean(
-    filters.q.trim() ||
-      filters.categoryId ||
-      filters.location.trim() ||
-      filters.radiusKm
-  )
 
   async function handleToggleFavorite(serviceId: string) {
     const existing = getFavoriteByTarget('service', serviceId)
@@ -143,6 +76,32 @@ export function PublishedServicesCatalog() {
     } else {
       await addFavorite({ itemType: 'service', serviceId })
     }
+  }
+
+  const activeCategoryName =
+    categories.find((cat) => cat.id === filters.categoryId)?.name ?? ''
+
+  const activeChips: Array<{ key: ServiceSearchKey; label: string }> = []
+  if (filters.q.trim()) {
+    activeChips.push({ key: 'q', label: `Kata kunci: "${filters.q.trim()}"` })
+  }
+  if (filters.categoryId && activeCategoryName) {
+    activeChips.push({
+      key: 'categoryId',
+      label: `Kategori: ${activeCategoryName}`,
+    })
+  }
+  if (filters.location.trim()) {
+    activeChips.push({
+      key: 'location',
+      label: `Lokasi: ${filters.location.trim()}`,
+    })
+  }
+  if (filters.radiusKm) {
+    activeChips.push({
+      key: 'radiusKm',
+      label: `Radius: Maks. ${filters.radiusKm} km`,
+    })
   }
 
   if (loading) {
@@ -162,7 +121,7 @@ export function PublishedServicesCatalog() {
       id="catalog"
     >
       <span className="dash-card__eyebrow">
-        Direktori Layanan Terpublikasi ({publicServices.length} Jasa Aktif)
+        Direktori Layanan Terpublikasi ({totalAvailable} Jasa Aktif)
       </span>
       <h2 id="customer-published-services-heading">
         Cari & Filter Layanan Jasa Lokal
@@ -172,7 +131,11 @@ export function PublishedServicesCatalog() {
         lokasi dan radius jangkauan penyedia jasa.
       </p>
 
-      <div className="svc-search-toolbar" role="search" aria-label="Filter pencarian layanan jasa">
+      <div
+        className="svc-search-toolbar"
+        role="search"
+        aria-label="Filter pencarian layanan jasa"
+      >
         <div className="svc-search-field">
           <label htmlFor="service-search-keyword">Kata Kunci Jasa</label>
           <div className="svc-search-input-wrap">
@@ -183,9 +146,7 @@ export function PublishedServicesCatalog() {
               className="svc-search-input"
               placeholder="Cari jasa, deskripsi, atau penyedia..."
               value={filters.q}
-              onChange={(event) =>
-                setFilters((prev) => ({ ...prev, q: event.target.value }))
-              }
+              onChange={(event) => updateFilter('q', event.target.value)}
             />
           </div>
         </div>
@@ -196,9 +157,7 @@ export function PublishedServicesCatalog() {
             id="service-search-category"
             className="svc-search-select"
             value={filters.categoryId}
-            onChange={(event) =>
-              setFilters((prev) => ({ ...prev, categoryId: event.target.value }))
-            }
+            onChange={(event) => updateFilter('categoryId', event.target.value)}
           >
             <option value="">Semua Kategori</option>
             {categories.map((category) => (
@@ -219,9 +178,7 @@ export function PublishedServicesCatalog() {
               className="svc-search-input"
               placeholder="Contoh: Coblong, Bandung"
               value={filters.location}
-              onChange={(event) =>
-                setFilters((prev) => ({ ...prev, location: event.target.value }))
-              }
+              onChange={(event) => updateFilter('location', event.target.value)}
             />
           </div>
         </div>
@@ -232,9 +189,7 @@ export function PublishedServicesCatalog() {
             id="service-search-radius"
             className="svc-search-select"
             value={filters.radiusKm}
-            onChange={(event) =>
-              setFilters((prev) => ({ ...prev, radiusKm: event.target.value }))
-            }
+            onChange={(event) => updateFilter('radiusKm', event.target.value)}
           >
             {RADIUS_OPTIONS.map((option) => (
               <option key={option.value || 'all'} value={option.value}>
@@ -245,29 +200,71 @@ export function PublishedServicesCatalog() {
         </div>
       </div>
 
+      {activeChips.length > 0 && (
+        <div className="svc-search-chips" aria-label="Filter aktif">
+          {activeChips.map((chip) => (
+            <span key={chip.key} className="svc-search-chip">
+              <span>{chip.label}</span>
+              <button
+                type="button"
+                className="svc-search-chip__remove"
+                aria-label={`Hapus ${chip.label}`}
+                onClick={() => removeFilter(chip.key)}
+              >
+                ×
+              </button>
+            </span>
+          ))}
+          <button
+            type="button"
+            className="svc-search-reset"
+            onClick={resetFilters}
+          >
+            Reset Semua Filter
+          </button>
+        </div>
+      )}
+
       <div className="svc-search-summary">
         <span className="svc-search-summary__count">
-          Menampilkan {filteredServices.length} dari {publicServices.length} layanan tersedia
+          Menampilkan {services.length} dari {totalAvailable} layanan tersedia
         </span>
         <span className="svc-search-summary__hint">
-          {hasActiveFilters
-            ? 'Kriteria pencarian aktif diterapkan'
-            : 'Menampilkan seluruh layanan aktif'}
+          {searching
+            ? 'Memperbarui hasil pencarian...'
+            : hasActiveFilters
+              ? 'Kamu dapat mengubah atau menghapus filter kapan saja'
+              : 'Menampilkan seluruh layanan aktif'}
         </span>
       </div>
 
-      {filteredServices.length === 0 ? (
+      {error && (
+        <p role="alert" style={{ marginTop: '10px', color: '#9a3c3c', fontSize: '12px', fontWeight: 600 }}>
+          {error}
+        </p>
+      )}
+
+      {services.length === 0 ? (
         <div className="svc-search-empty" role="status">
           <h3>Tidak ada layanan jasa yang cocok</h3>
           <p>
             Tidak ditemukan layanan yang sesuai dengan kata kunci atau filter
-            kategori dan lokasi saat ini. Coba ubah kata kunci atau perluas
-            area pencarian kamu.
+            kategori dan lokasi saat ini. Coba ubah salah satu kriteria atau
+            reset filter untuk melihat semua layanan.
           </p>
+          {hasActiveFilters && (
+            <button
+              type="button"
+              className="svc-search-reset"
+              onClick={resetFilters}
+            >
+              Reset Filter Pencarian
+            </button>
+          )}
         </div>
       ) : (
         <div className="dash-grid" style={{ marginTop: '16px' }}>
-          {filteredServices.map((service) => {
+          {services.map((service) => {
             const favorited = isFavorite('service', service.id)
             return (
               <article
