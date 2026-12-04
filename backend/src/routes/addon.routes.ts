@@ -78,11 +78,16 @@ function validatePrice(raw: unknown, errors: Errors): number {
     return 0
   }
 
+  const trimmed = typeof raw === 'string' ? raw.trim() : ''
+  const validStringPrice =
+    typeof raw === 'string' &&
+    (/^-?\d+$/.test(trimmed) || /^-?\d{1,3}(?:\.\d{3})+$/.test(trimmed))
+
   const price =
     typeof raw === 'number'
       ? raw
-      : typeof raw === 'string' && /^-?\d[\d.\s]*$/.test(raw.trim())
-        ? Number(raw.trim().replace(/[.\s]/g, ''))
+      : validStringPrice
+        ? Number(trimmed.replace(/\./g, ''))
         : Number.NaN
 
   if (!Number.isInteger(price) || !Number.isSafeInteger(price)) {

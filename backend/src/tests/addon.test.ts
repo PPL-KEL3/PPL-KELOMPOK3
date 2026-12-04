@@ -815,7 +815,18 @@ describe('TPR-7 / TPR-52: Pengujian Alur Pengelolaan Layanan Tambahan (TC-ADD-01
   it('TC-ADD-20: Validasi nominal harga add-on (BVA 3 nilai: Rp 1.000 - Rp 100.000.000, tolak Rp 0/negatif/desimal)', async () => {
     const app = buildTestApp(providerA)
 
-    for (const invalidPrice of ['', 0, 999, -5000, 100000001, 1500.5, 'abc']) {
+    for (const invalidPrice of [
+      '',
+      0,
+      999,
+      -5000,
+      100000001,
+      1500.5,
+      '1500.5',
+      '100.50',
+      '1..000',
+      'abc',
+    ]) {
       const res = await sendRequest<ApiErrorBody>(app, {
         method: 'POST',
         path: '/api/add-ons',

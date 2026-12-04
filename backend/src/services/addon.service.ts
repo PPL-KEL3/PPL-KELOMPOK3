@@ -280,7 +280,10 @@ function duplicateNameError(): AppError {
 }
 
 function sameName(a: string, b: string): boolean {
-  return a.trim().toLowerCase() === b.trim().toLowerCase()
+  return (
+    a.trim().replace(/\s+/g, ' ').toLowerCase() ===
+    b.trim().replace(/\s+/g, ' ').toLowerCase()
+  )
 }
 
 // Kepemilikan jasa dicek di backend (pesan jelas) dan tetap dijaga RLS di database.

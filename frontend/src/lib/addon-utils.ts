@@ -22,9 +22,11 @@ export function normalizeAddOnName(name: string): string {
 }
 
 export function parseAddOnPrice(raw: string): number | null {
-  const cleaned = raw.trim().replace(/[.\s]/g, '')
-  if (!/^\d+$/.test(cleaned)) return null
-  const parsed = Number.parseInt(cleaned, 10)
+  const trimmed = raw.trim()
+  if (!/^\d+$/.test(trimmed) && !/^\d{1,3}(?:\.\d{3})+$/.test(trimmed)) {
+    return null
+  }
+  const parsed = Number.parseInt(trimmed.replace(/\./g, ''), 10)
   return Number.isSafeInteger(parsed) ? parsed : null
 }
 

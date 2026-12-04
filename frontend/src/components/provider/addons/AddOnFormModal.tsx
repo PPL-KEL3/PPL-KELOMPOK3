@@ -341,7 +341,7 @@ export function AddOnFormModal({
               <span
                 className={`ao-count${descOverLimit ? ' ao-count--error' : ''}`}
               >
-                {form.description.length}/{ADDON_DESCRIPTION_MAX}
+                {form.description.trim().length}/{ADDON_DESCRIPTION_MAX}
               </span>
             </div>
             <textarea
