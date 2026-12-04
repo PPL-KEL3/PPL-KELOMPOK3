@@ -125,5 +125,10 @@ create policy "service_add_ons_update_owner_provider"
   );
 
 -- Tidak ada policy delete: add-on tidak pernah dihapus fisik.
+-- Cabut privilege default Supabase agar DELETE fisik, TRUNCATE (yang melewati RLS),
+-- dan operasi tulis oleh `anon` langsung ditolak di level privilege (least privilege).
+revoke insert, update, delete, truncate on public.service_add_ons from anon;
+revoke delete, truncate on public.service_add_ons from authenticated;
+
 grant select on public.service_add_ons to anon, authenticated;
 grant insert, update on public.service_add_ons to authenticated;
