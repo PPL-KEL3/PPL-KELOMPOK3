@@ -17,6 +17,9 @@ export const EMPTY_SERVICE_FILTERS: ServiceSearchFilters = {
 
 export type ServiceSearchKey = keyof ServiceSearchFilters
 
+const UUID_PATTERN =
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+
 function filterServicesLocally(
   items: ServiceItem[],
   filters: ServiceSearchFilters
@@ -129,6 +132,20 @@ export function useServiceSearch() {
         setSearching(true)
       }
       setError(null)
+
+      if (
+        activeFilters.categoryId &&
+        !UUID_PATTERN.test(activeFilters.categoryId)
+      ) {
+        setDataSource('local')
+        setServices(filterServicesLocally(INITIAL_MOCK_SERVICES, activeFilters))
+        setTotalAvailable(
+          INITIAL_MOCK_SERVICES.filter((item) => item.isActive).length
+        )
+        setLoading(false)
+        setSearching(false)
+        return
+      }
 
       try {
         const [categoryRes, searchRes, allRes] = await Promise.all([
