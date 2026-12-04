@@ -194,39 +194,29 @@ export function useServiceSearch() {
       return
     }
 
+    syncUrlParams(filters)
+
     const timer = setTimeout(() => {
       void executeSearch(filters, false)
     }, 220)
 
     return () => clearTimeout(timer)
-  }, [filters, executeSearch])
+  }, [filters, executeSearch, syncUrlParams])
 
   const updateFilter = useCallback(
     (key: ServiceSearchKey, value: string) => {
-      setFilters((prev) => {
-        const next = { ...prev, [key]: value }
-        syncUrlParams(next)
-        return next
-      })
+      setFilters((prev) => ({ ...prev, [key]: value }))
     },
-    [syncUrlParams]
+    []
   )
 
-  const removeFilter = useCallback(
-    (key: ServiceSearchKey) => {
-      setFilters((prev) => {
-        const next = { ...prev, [key]: '' }
-        syncUrlParams(next)
-        return next
-      })
-    },
-    [syncUrlParams]
-  )
+  const removeFilter = useCallback((key: ServiceSearchKey) => {
+    setFilters((prev) => ({ ...prev, [key]: '' }))
+  }, [])
 
   const resetFilters = useCallback(() => {
     setFilters({ ...EMPTY_SERVICE_FILTERS })
-    syncUrlParams(EMPTY_SERVICE_FILTERS)
-  }, [syncUrlParams])
+  }, [])
 
   const hasActiveFilters = useMemo(
     () =>
