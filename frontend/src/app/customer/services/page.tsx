@@ -1,6 +1,7 @@
 import type { Metadata } from 'next'
 import { DashboardShell } from '@/components/dashboard/DashboardShell'
 import { PublishedServicesCatalog } from '@/components/customer/PublishedServicesCatalog'
+import './services-search.css'
 
 export const metadata: Metadata = {
   title: 'Cari Jasa - LOKA',
