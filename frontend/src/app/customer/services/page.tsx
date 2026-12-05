@@ -1,6 +1,8 @@
+import { Suspense } from 'react'
 import type { Metadata } from 'next'
 import { DashboardShell } from '@/components/dashboard/DashboardShell'
 import { PublishedServicesCatalog } from '@/components/customer/PublishedServicesCatalog'
+import './services-search.css'
 
 export const metadata: Metadata = {
   title: 'Cari Jasa - LOKA',
@@ -13,7 +15,16 @@ export default function CustomerServicesPage() {
       title="Cari jasa yang kamu butuhkan."
       description="Temukan layanan dari penyedia jasa lokal terverifikasi di sekitarmu."
     >
-      <PublishedServicesCatalog />
+      <Suspense
+        fallback={
+          <article className="dash-card">
+            <span className="dash-card__eyebrow">Direktori Jasa LOKA</span>
+            <h2>Memuat pencarian layanan...</h2>
+          </article>
+        }
+      >
+        <PublishedServicesCatalog />
+      </Suspense>
     </DashboardShell>
   )
 }
