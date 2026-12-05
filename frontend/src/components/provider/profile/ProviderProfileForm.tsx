@@ -1,5 +1,6 @@
 'use client'
 
+import Link from 'next/link'
 import { useEffect, useState, type FormEvent } from 'react'
 import { AlertIcon } from '@/components/ui/AuthIcons'
 import { AuthAlert } from '@/components/auth/AuthAlert'
@@ -433,6 +434,11 @@ export function ProviderProfileForm({
             disabled={submitting}
             error={errors.operatingHours}
           />
+          <p className="auth-field__hint">
+            Untuk menutup slot tertentu, menambah slot harian, atau mengatur
+            waktu libur, buka{' '}
+            <Link href="/provider/dashboard/schedule">Jadwal &amp; Ketersediaan</Link>.
+          </p>
         </div>
 
         <label className="prf-toggle-row">

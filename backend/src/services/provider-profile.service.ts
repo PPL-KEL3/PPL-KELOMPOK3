@@ -141,6 +141,19 @@ export function mapProviderProfileDatabaseError(
   error: DatabaseErrorLike
 ): AppError {
   const code = error.code ?? ''
+  const errorText = `${error.message ?? ''} ${error.details ?? ''}`
+
+  if (code === '23514' && errorText.includes('PROVIDER_SCHEDULE_CONFLICT')) {
+    return new AppError(
+      409,
+      'SCHEDULE_CONFLICT_WITH_BOOKINGS',
+      'Jam operasional tidak dapat diubah karena bertentangan dengan booking aktif. Selesaikan atau ubah jadwal booking tersebut terlebih dahulu.',
+      {
+        operatingHours:
+          'Perubahan jam operasional bertentangan dengan booking yang sudah ada.',
+      }
+    )
+  }
 
   if (code === '23503') {
     return new AppError(
