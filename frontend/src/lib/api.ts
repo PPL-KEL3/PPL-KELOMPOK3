@@ -7,7 +7,7 @@ import type {
 } from '@/types/provider'
 import type { PackageItem } from '@/types/package'
 import type { PortfolioContentType, PortfolioItem } from '@/types/portfolio'
-import type { ServiceItem } from '@/types/service'
+import type { ServiceItem, ServiceSearchFilters } from '@/types/service'
 import type { BookingDetailData, BookingDraft } from '@/types/booking'
 import type { BookingRequirementsValue } from '@/types/booking-requirements'
 import type {
@@ -259,6 +259,7 @@ export const categoryApi = {
 
 export interface ServiceListResult {
   services: ServiceItem[]
+  total?: number
 }
 
 export interface ServiceItemResult {
@@ -286,6 +287,22 @@ export const serviceApi = {
       ? `?categoryId=${encodeURIComponent(categoryId)}`
       : ''
     return request<ServiceListResult>(`/services${query}`)
+  },
+
+  search(filters: Partial<ServiceSearchFilters>) {
+    const params = new URLSearchParams()
+    if (filters.q?.trim()) params.set('q', filters.q.trim())
+    if (filters.categoryId?.trim()) {
+      params.set('categoryId', filters.categoryId.trim())
+    }
+    if (filters.location?.trim()) {
+      params.set('location', filters.location.trim())
+    }
+    if (filters.radiusKm?.trim()) {
+      params.set('radiusKm', filters.radiusKm.trim())
+    }
+    const qs = params.toString()
+    return request<ServiceListResult>(`/services/search${qs ? `?${qs}` : ''}`)
   },
 
   listMine() {
