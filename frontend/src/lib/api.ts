@@ -5,6 +5,7 @@ import type {
   ProviderProfile,
   ServiceArea,
 } from '@/types/provider'
+import type { AddOnItem } from '@/types/addon'
 import type { PackageItem } from '@/types/package'
 import type { PortfolioContentType, PortfolioItem } from '@/types/portfolio'
 import type { ServiceItem, ServiceSearchFilters } from '@/types/service'
@@ -616,6 +617,69 @@ export const packageApi = {
   remove(id: string) {
     return request<PackageDeleteApiResult>(
       `/packages/${encodeURIComponent(id)}`,
+      {
+        method: 'DELETE',
+      }
+    )
+  },
+}
+
+export interface AddOnListResult {
+  addOns: AddOnItem[]
+}
+
+export interface AddOnItemResult {
+  addOn: AddOnItem
+  message?: string
+}
+
+export interface AddOnDeleteApiResult {
+  addOn: AddOnItem
+  deletedId: string
+  message: string
+}
+
+export interface AddOnMutationPayload {
+  serviceId: string
+  name: string
+  description: string | null
+  price: number
+  isActive: boolean
+}
+
+export const addOnApi = {
+  listByService(serviceId: string) {
+    return request<AddOnListResult>(
+      `/services/${encodeURIComponent(serviceId)}/add-ons`
+    )
+  },
+
+  listMine(serviceId: string) {
+    return request<AddOnListResult>(
+      `/add-ons/mine?serviceId=${encodeURIComponent(serviceId)}`
+    )
+  },
+
+  create(input: AddOnMutationPayload) {
+    return request<AddOnItemResult>('/add-ons', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  },
+
+  update(id: string, input: Partial<Omit<AddOnMutationPayload, 'serviceId'>>) {
+    return request<AddOnItemResult>(
+      `/add-ons/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      }
+    )
+  },
+
+  remove(id: string) {
+    return request<AddOnDeleteApiResult>(
+      `/add-ons/${encodeURIComponent(id)}`,
       {
         method: 'DELETE',
       }
