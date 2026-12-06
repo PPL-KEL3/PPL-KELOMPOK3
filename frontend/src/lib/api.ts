@@ -8,6 +8,7 @@ import type {
 import type { PackageItem } from '@/types/package'
 import type { PortfolioContentType, PortfolioItem } from '@/types/portfolio'
 import type { ServiceItem, ServiceSearchFilters } from '@/types/service'
+import type { SavedSearchItem } from '@/types/saved-search'
 import type { BookingDetailData, BookingDraft } from '@/types/booking'
 import type { BookingRequirementsValue } from '@/types/booking-requirements'
 import type {
@@ -939,6 +940,56 @@ export const reviewsApi = {
         method: 'DELETE',
       }
     )
+  },
+}
+
+export interface SavedSearchMutationPayload {
+  name: string
+  keyword: string
+  categoryId: string | null
+  location: string
+  radiusKm: number | null
+}
+
+export const savedSearchApi = {
+  list() {
+    return request<{ savedSearches: SavedSearchItem[] }>('/saved-searches')
+  },
+
+  getById(id: string) {
+    return request<{ savedSearch: SavedSearchItem }>(
+      `/saved-searches/${encodeURIComponent(id)}`
+    )
+  },
+
+  create(payload: SavedSearchMutationPayload) {
+    return request<{ savedSearch: SavedSearchItem; message: string }>(
+      '/saved-searches',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    )
+  },
+
+  update(id: string, payload: Partial<SavedSearchMutationPayload>) {
+    return request<{ savedSearch: SavedSearchItem; message: string }>(
+      `/saved-searches/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    )
+  },
+
+  remove(id: string) {
+    return request<{
+      savedSearch: SavedSearchItem
+      deletedId: string
+      message: string
+    }>(`/saved-searches/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    })
   },
 }
 

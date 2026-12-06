@@ -13,6 +13,7 @@ import bookingRoutes from './routes/booking.routes'
 import paymentVerificationRoutes from './routes/payment-verification.routes'
 import favoriteRoutes from './routes/favorite.routes'
 import reviewRoutes from './routes/review.routes'
+import savedSearchRoutes from './routes/saved-search.routes'
 import { AppError } from './lib/errors'
 import { sendError } from './lib/http'
 
@@ -38,6 +39,7 @@ app.use('/api', bookingRoutes)
 app.use('/api', paymentVerificationRoutes)
 app.use('/api', favoriteRoutes)
 app.use('/api', reviewRoutes)
+app.use('/api', savedSearchRoutes)
 
 app.use('/api', (_req: Request, res: Response) => {
   sendError(res, 404, 'NOT_FOUND', 'Endpoint tidak ditemukan.')
