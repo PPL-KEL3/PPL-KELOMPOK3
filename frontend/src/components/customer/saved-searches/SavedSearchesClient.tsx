@@ -5,9 +5,11 @@ import Link from 'next/link'
 import { useSavedSearches } from '@/hooks/useSavedSearches'
 import {
   buildSavedSearchQueryUrl,
+  type SavedSearchFormInput,
   type SavedSearchItem,
 } from '@/types/saved-search'
 import { DeleteSavedSearchDialog } from './DeleteSavedSearchDialog'
+import { SavedSearchFormModal } from './SavedSearchFormModal'
 
 function formatCriteriaBadges(
   item: SavedSearchItem,
@@ -35,12 +37,36 @@ export function SavedSearchesClient() {
     loading,
     mutating,
     lastActionNotice,
+    createSavedSearch,
+    updateSavedSearch,
     deleteSavedSearch,
   } = useSavedSearches()
 
+  const [formOpen, setFormOpen] = useState(false)
+  const [formMode, setFormMode] = useState<'create' | 'edit'>('create')
+  const [editingItem, setEditingItem] = useState<SavedSearchItem | null>(null)
   const [deleteTarget, setDeleteTarget] = useState<SavedSearchItem | null>(null)
 
   const categoryMap = new Map(categories.map((cat) => [cat.id, cat.name]))
+
+  function handleOpenCreate() {
+    setFormMode('create')
+    setEditingItem(null)
+    setFormOpen(true)
+  }
+
+  function handleOpenEdit(item: SavedSearchItem) {
+    setFormMode('edit')
+    setEditingItem(item)
+    setFormOpen(true)
+  }
+
+  async function handleSubmitForm(input: SavedSearchFormInput) {
+    if (formMode === 'edit' && editingItem) {
+      return updateSavedSearch(editingItem.id, input)
+    }
+    return createSavedSearch(input)
+  }
 
   async function handleConfirmDelete(item: SavedSearchItem) {
     const result = await deleteSavedSearch(item.id)
@@ -67,9 +93,18 @@ export function SavedSearchesClient() {
             : `Mode cadangan lokal aktif (${savedSearches.length} tersimpan)`}
         </span>
 
-        <Link href="/customer/services" className="sav-primary-btn">
-          Cari & Simpan Jasa Baru
-        </Link>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: '8px' }}>
+          <Link href="/customer/services" className="sav-secondary-btn">
+            Jelajahi Cari Jasa
+          </Link>
+          <button
+            type="button"
+            className="sav-primary-btn"
+            onClick={handleOpenCreate}
+          >
+            + Tambah Pencarian
+          </button>
+        </div>
       </div>
 
       {lastActionNotice && (
@@ -86,9 +121,13 @@ export function SavedSearchesClient() {
             Simpan kombinasi kata kunci, kategori, dan lokasi yang sering kamu
             gunakan agar pencarian berikutnya lebih cepat.
           </p>
-          <Link href="/customer/services" className="sav-primary-btn">
-            Jelajahi Halaman Cari Jasa
-          </Link>
+          <button
+            type="button"
+            className="sav-primary-btn"
+            onClick={handleOpenCreate}
+          >
+            + Tambah Pencarian Baru
+          </button>
         </div>
       ) : (
         <div className="sav-list">
@@ -113,10 +152,21 @@ export function SavedSearchesClient() {
                   <Link
                     href={buildSavedSearchQueryUrl(item)}
                     className="sav-primary-btn"
-                    style={{ minHeight: '36px', fontSize: '12px', padding: '0 14px' }}
+                    style={{
+                      minHeight: '36px',
+                      fontSize: '12px',
+                      padding: '0 14px',
+                    }}
                   >
                     Gunakan Pencarian
                   </Link>
+                  <button
+                    type="button"
+                    className="sav-secondary-btn"
+                    onClick={() => handleOpenEdit(item)}
+                  >
+                    Edit
+                  </button>
                   <button
                     type="button"
                     className="sav-danger-btn"
@@ -130,6 +180,16 @@ export function SavedSearchesClient() {
           })}
         </div>
       )}
+
+      <SavedSearchFormModal
+        open={formOpen}
+        mode={formMode}
+        initialItem={editingItem}
+        categories={categories}
+        submitting={mutating}
+        onClose={() => setFormOpen(false)}
+        onSubmit={handleSubmitForm}
+      />
 
       <DeleteSavedSearchDialog
         target={deleteTarget}
