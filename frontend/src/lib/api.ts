@@ -8,8 +8,22 @@ import type {
 import type { AddOnItem } from '@/types/addon'
 import type { PackageItem } from '@/types/package'
 import type { PortfolioContentType, PortfolioItem } from '@/types/portfolio'
-import type { ServiceItem } from '@/types/service'
+import type { ServiceItem, ServiceSearchFilters } from '@/types/service'
 import type { BookingDetailData, BookingDraft } from '@/types/booking'
+import type {
+  ProviderAvailabilityRange,
+  SlotAvailabilityPayload,
+  TimeOffPayload,
+} from '@/types/availability'
+import type {
+  MyVerificationResult,
+  VerificationListResult,
+  VerificationListStatus,
+  VerificationMutationResult,
+  VerificationSubmitPayload,
+  VerificationUploadUrlPayload,
+  VerificationUploadUrlResult,
+} from '@/types/provider-verification'
 import type { BookingRequirementsValue } from '@/types/booking-requirements'
 import type {
   FavoriteItem,
@@ -192,12 +206,6 @@ export const authApi = {
       body: JSON.stringify(input),
     })
   },
-
-  requestProviderVerification() {
-    return request<VerificationResult>('/provider/request-verification', {
-      method: 'POST',
-    })
-  },
 }
 
 export interface CategoryListResult {
@@ -260,6 +268,7 @@ export const categoryApi = {
 
 export interface ServiceListResult {
   services: ServiceItem[]
+  total?: number
 }
 
 export interface ServiceItemResult {
@@ -287,6 +296,22 @@ export const serviceApi = {
       ? `?categoryId=${encodeURIComponent(categoryId)}`
       : ''
     return request<ServiceListResult>(`/services${query}`)
+  },
+
+  search(filters: Partial<ServiceSearchFilters>) {
+    const params = new URLSearchParams()
+    if (filters.q?.trim()) params.set('q', filters.q.trim())
+    if (filters.categoryId?.trim()) {
+      params.set('categoryId', filters.categoryId.trim())
+    }
+    if (filters.location?.trim()) {
+      params.set('location', filters.location.trim())
+    }
+    if (filters.radiusKm?.trim()) {
+      params.set('radiusKm', filters.radiusKm.trim())
+    }
+    const qs = params.toString()
+    return request<ServiceListResult>(`/services/search${qs ? `?${qs}` : ''}`)
   },
 
   listMine() {
@@ -709,6 +734,145 @@ export const providerProfileApi = {
   },
 }
 
+export interface AvailabilityResult {
+  availability: ProviderAvailabilityRange
+}
+
+export interface AvailabilityMutationResult {
+  operatingHours?: OperatingHours
+  timeOff?: { startDate: string; endDate: string; reason: string | null }
+  slot?: { workDate: string; time: string; isAvailable: boolean }
+  message: string
+}
+
+export const availabilityApi = {
+  getMine(from: string, to: string) {
+    return request<AvailabilityResult>(
+      `/providers/me/availability?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`
+    )
+  },
+
+  getPublic(providerId: string, from: string, to: string) {
+    return request<AvailabilityResult>(
+      `/providers/${encodeURIComponent(providerId)}/availability?from=${encodeURIComponent(from)}&to=${encodeURIComponent(to)}`
+    )
+  },
+
+  updateSchedule(operatingHours: OperatingHours) {
+    return request<AvailabilityMutationResult>(
+      '/providers/me/availability/schedule',
+      {
+        method: 'PATCH',
+        body: JSON.stringify({ operatingHours }),
+      }
+    )
+  },
+
+  createTimeOff(input: TimeOffPayload) {
+    return request<AvailabilityMutationResult>(
+      '/providers/me/availability/time-off',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    )
+  },
+
+  removeTimeOff(date: string) {
+    return request<AvailabilityMutationResult>(
+      `/providers/me/availability/time-off/${encodeURIComponent(date)}`,
+      { method: 'DELETE' }
+    )
+  },
+
+  updateSlot(input: SlotAvailabilityPayload) {
+    return request<AvailabilityMutationResult>(
+      '/providers/me/availability/slots',
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      }
+    )
+  },
+}
+
+export const providerVerificationApi = {
+  getMine() {
+    return request<MyVerificationResult>('/provider/verification')
+  },
+
+  requestUploadUrl(input: VerificationUploadUrlPayload) {
+    return request<VerificationUploadUrlResult>(
+      '/provider/verification/upload-url',
+      {
+        method: 'POST',
+        body: JSON.stringify(input),
+      }
+    )
+  },
+
+  uploadFile(
+    uploadUrl: string,
+    file: File,
+    onProgress?: (percent: number) => void
+  ) {
+    return uploadVerificationFile(uploadUrl, file, onProgress)
+  },
+
+  submit(input: VerificationSubmitPayload) {
+    return request<VerificationMutationResult>('/provider/verification', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  },
+
+  withdraw() {
+    return request<VerificationMutationResult>(
+      '/provider/verification/withdraw',
+      { method: 'POST' }
+    )
+  },
+
+  adminList(params: {
+    status?: VerificationListStatus
+    search?: string
+    page?: number
+    pageSize?: number
+  }) {
+    const query = new URLSearchParams()
+    if (params.status) query.set('status', params.status)
+    if (params.search) query.set('search', params.search)
+    if (params.page) query.set('page', String(params.page))
+    if (params.pageSize) query.set('pageSize', String(params.pageSize))
+    return request<VerificationListResult>(
+      `/admin/provider-verifications${query.toString() ? `?${query.toString()}` : ''}`
+    )
+  },
+
+  adminGet(id: string) {
+    return request<{ verification: VerificationListResult['requests'][number] }>(
+      `/admin/provider-verifications/${encodeURIComponent(id)}`
+    )
+  },
+
+  adminApprove(id: string) {
+    return request<VerificationMutationResult>(
+      `/admin/provider-verifications/${encodeURIComponent(id)}/approve`,
+      { method: 'POST' }
+    )
+  },
+
+  adminReject(id: string, reason: string) {
+    return request<VerificationMutationResult>(
+      `/admin/provider-verifications/${encodeURIComponent(id)}/reject`,
+      {
+        method: 'POST',
+        body: JSON.stringify({ reason }),
+      }
+    )
+  },
+}
+
 export interface ServiceAreaListResult {
   serviceAreas: ServiceArea[]
 }
@@ -852,6 +1016,56 @@ function uploadToSignedUrl(
     }
     xhr.onerror = () => reject(uploadError(0, ''))
     xhr.onabort = () => reject(uploadError(0, ''))
+    xhr.send(file)
+  })
+}
+
+function verificationUploadError(status: number, text: string): ApiError {
+  if (status === 0) {
+    return new ApiError(
+      0,
+      'UPLOAD_FAILED',
+      'Dokumen gagal diunggah. Periksa koneksi lalu coba lagi.'
+    )
+  }
+  if (status === 413 || /413|too large|exceeded/i.test(text)) {
+    return new ApiError(status, 'FILE_TOO_LARGE', 'Ukuran dokumen melebihi 8 MB.')
+  }
+  if (/mime|content.?type/i.test(text)) {
+    return new ApiError(
+      status,
+      'INVALID_FILE_TYPE',
+      'Format dokumen harus JPG, PNG, atau PDF.'
+    )
+  }
+  return new ApiError(status, 'UPLOAD_FAILED', 'Dokumen gagal diunggah. Coba lagi.')
+}
+
+function uploadVerificationFile(
+  uploadUrl: string,
+  file: File,
+  onProgress?: (percent: number) => void
+): Promise<void> {
+  return new Promise((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    xhr.open('PUT', uploadUrl)
+    xhr.setRequestHeader('Content-Type', file.type)
+
+    xhr.upload.onprogress = (event) => {
+      if (onProgress && event.lengthComputable && event.total > 0) {
+        onProgress(Math.min(100, Math.round((event.loaded / event.total) * 100)))
+      }
+    }
+    xhr.onload = () => {
+      if (xhr.status >= 200 && xhr.status < 300) {
+        onProgress?.(100)
+        resolve()
+      } else {
+        reject(verificationUploadError(xhr.status, xhr.responseText ?? ''))
+      }
+    }
+    xhr.onerror = () => reject(verificationUploadError(0, ''))
+    xhr.onabort = () => reject(verificationUploadError(0, ''))
     xhr.send(file)
   })
 }

@@ -2,10 +2,34 @@ import { createSupabaseClient, supabaseConfigured } from '../config/supabase'
 import { AppError } from '../lib/errors'
 import type { DatabaseErrorLike } from './category.service'
 
+export interface ServiceAreaOption {
+  id: string
+  areaName: string
+  radiusKm: number
+}
+
+export interface ServiceSearchFilter {
+  q?: string
+  categoryId?: string
+  providerId?: string
+  location?: string
+  radiusKm?: number
+}
+
+export interface ProviderLocationRow {
+  profile_id: string
+  business_name: string | null
+  service_area: string | null
+  service_areas: unknown
+}
+
 export interface ServiceListingDto {
   id: string
   providerId: string
   providerName: string
+  businessName?: string
+  serviceArea?: string
+  serviceAreas?: ServiceAreaOption[]
   categoryId: string
   categoryName: string
   name: string
@@ -20,6 +44,9 @@ export interface ServiceListingRow {
   id: string
   provider_id: string
   provider_name?: string | null
+  business_name?: string | null
+  service_area?: string | null
+  service_areas?: ServiceAreaOption[] | null
   category_id: string
   category_name?: string | null
   name: string
@@ -61,6 +88,10 @@ export interface ServiceListingStore {
     providerId?: string
   }): Promise<{
     data: ServiceListingRow[] | null
+    error: DatabaseErrorLike | null
+  }>
+  findPublicProviderLocations?(providerIds: string[]): Promise<{
+    data: ProviderLocationRow[] | null
     error: DatabaseErrorLike | null
   }>
   findByProviderId(
@@ -148,11 +179,44 @@ function resolveJoinedProviderName(row: ServiceListingRow): string {
   return 'Penyedia Jasa LOKA'
 }
 
+function normalizeServiceAreas(raw: unknown): ServiceAreaOption[] {
+  if (!Array.isArray(raw)) return []
+
+  return raw
+    .filter((item): item is Record<string, unknown> =>
+      Boolean(item && typeof item === 'object')
+    )
+    .map((item, index) => ({
+      id:
+        typeof item.id === 'string' && item.id.trim()
+          ? item.id.trim()
+          : `area-${index + 1}`,
+      areaName:
+        typeof item.areaName === 'string' ? item.areaName.trim() : '',
+      radiusKm: Number(item.radiusKm),
+    }))
+    .filter(
+      (area) =>
+        area.areaName.length > 0 &&
+        Number.isFinite(area.radiusKm) &&
+        area.radiusKm > 0
+    )
+}
+
 export function mapServiceListingRow(row: ServiceListingRow): ServiceListingDto {
+  const serviceAreas = normalizeServiceAreas(row.service_areas)
+
   return {
     id: row.id,
     providerId: row.provider_id,
     providerName: resolveJoinedProviderName(row),
+    ...(row.business_name?.trim()
+      ? { businessName: row.business_name.trim() }
+      : {}),
+    ...(row.service_area?.trim()
+      ? { serviceArea: row.service_area.trim() }
+      : {}),
+    ...(serviceAreas.length > 0 ? { serviceAreas } : {}),
     categoryId: row.category_id,
     categoryName: resolveJoinedCategoryName(row),
     name: row.name,
@@ -288,6 +352,25 @@ const supabaseServiceListingStore: ServiceListingStore = {
     const { data, error } = await query
     return {
       data: (data as ServiceListingRow[] | null) ?? null,
+      error,
+    }
+  },
+
+  async findPublicProviderLocations(providerIds: string[]) {
+    if (providerIds.length === 0) {
+      return { data: [], error: null }
+    }
+
+    ensureSupabaseConfigured()
+    const client = createSupabaseClient()
+    const { data, error } = await client
+      .from('provider_profiles')
+      .select('profile_id, business_name, service_area, service_areas')
+      .in('profile_id', providerIds)
+      .eq('is_public', true)
+
+    return {
+      data: (data as ProviderLocationRow[] | null) ?? null,
       error,
     }
   },
@@ -439,17 +522,117 @@ function assertServiceOwnership(
   }
 }
 
-export async function listPublicServices(filter?: {
-  categoryId?: string
-  providerId?: string
-}): Promise<ServiceListingDto[]> {
-  const { data, error } = await activeServiceListingStore.findPublic(filter)
+function matchesServiceKeyword(
+  service: ServiceListingDto,
+  keyword: string
+): boolean {
+  const normalized = keyword.trim().toLowerCase()
+  if (!normalized) return true
+
+  const areaNames = (service.serviceAreas ?? [])
+    .map((area) => area.areaName)
+    .join(' ')
+
+  const haystack = [
+    service.name,
+    service.description,
+    service.categoryName,
+    service.providerName,
+    service.businessName ?? '',
+    service.serviceArea ?? '',
+    areaNames,
+  ]
+    .join(' ')
+    .toLowerCase()
+
+  return haystack.includes(normalized)
+}
+
+function matchesServiceLocationAndRadius(
+  service: ServiceListingDto,
+  location?: string,
+  radiusKm?: number
+): boolean {
+  const normalizedLocation = location?.trim().toLowerCase() ?? ''
+  const areas = service.serviceAreas ?? []
+  const primaryArea = (service.serviceArea ?? '').toLowerCase()
+
+  if (normalizedLocation) {
+    const matchesPrimary = primaryArea.includes(normalizedLocation)
+    const matchesAreaItem = areas.some((area) =>
+      area.areaName.toLowerCase().includes(normalizedLocation)
+    )
+    if (!matchesPrimary && !matchesAreaItem) {
+      return false
+    }
+  }
+
+  if (radiusKm !== undefined) {
+    if (areas.length === 0) return false
+
+    const matchingAreas = normalizedLocation
+      ? areas.filter((area) =>
+          area.areaName.toLowerCase().includes(normalizedLocation)
+        )
+      : areas
+
+    const candidates = matchingAreas.length > 0 ? matchingAreas : areas
+    return candidates.some((area) => area.radiusKm <= radiusKm)
+  }
+
+  return true
+}
+
+export async function listPublicServices(
+  filter?: ServiceSearchFilter
+): Promise<ServiceListingDto[]> {
+  const { data, error } = await activeServiceListingStore.findPublic({
+    categoryId: filter?.categoryId,
+    providerId: filter?.providerId,
+  })
 
   if (error) {
     throw mapServiceListingDatabaseError('list_public', error)
   }
 
-  return (data ?? []).map(mapServiceListingRow)
+  const rows = data ?? []
+  const locationMap = new Map<string, ProviderLocationRow>()
+
+  if (
+    rows.length > 0 &&
+    typeof activeServiceListingStore.findPublicProviderLocations === 'function'
+  ) {
+    const providerIds = Array.from(new Set(rows.map((row) => row.provider_id)))
+    const { data: locations } =
+      await activeServiceListingStore.findPublicProviderLocations(providerIds)
+
+    for (const loc of locations ?? []) {
+      locationMap.set(loc.profile_id, loc)
+    }
+  }
+
+  const enriched = rows.map((row) => {
+    const loc = locationMap.get(row.provider_id)
+    if (!loc) return mapServiceListingRow(row)
+
+    return mapServiceListingRow({
+      ...row,
+      business_name: row.business_name ?? loc.business_name,
+      service_area: row.service_area ?? loc.service_area,
+      service_areas:
+        row.service_areas ?? normalizeServiceAreas(loc.service_areas),
+    })
+  })
+
+  return enriched.filter(
+    (service) =>
+      matchesServiceKeyword(service, filter?.q ?? '') &&
+      matchesServiceLocationAndRadius(
+        service,
+        filter?.location,
+        filter?.radiusKm
+      )
+  )
 }
 
 export async function listProviderServices(

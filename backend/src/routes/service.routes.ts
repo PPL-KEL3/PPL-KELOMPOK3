@@ -16,6 +16,7 @@ import {
   normalizeServiceName,
   updateServiceListing,
   type CreateServiceListingInput,
+  type ServiceSearchFilter,
   type UpdateServiceListingInput,
 } from '../services/service-listing.service'
 
@@ -254,29 +255,61 @@ function parseUpdateServicePayload(
   return payload
 }
 
+function parseServiceSearchQuery(
+  query: Request['query']
+): ServiceSearchFilter {
+  const q = asString(query.q ?? query.keyword).trim()
+  const categoryId = asString(query.categoryId).trim()
+  const location = asString(query.location).trim()
+  const rawRadius = asString(query.radiusKm).trim()
+
+  if (categoryId && !UUID_PATTERN.test(categoryId)) {
+    throw new AppError(
+      400,
+      'INVALID_CATEGORY_ID',
+      'Format ID kategori filter tidak valid.'
+    )
+  }
+
+  let radiusKm: number | undefined
+  if (rawRadius) {
+    const parsed = Number(rawRadius)
+    if (!Number.isFinite(parsed) || parsed <= 0 || parsed > 200) {
+      throw new AppError(
+        400,
+        'INVALID_RADIUS',
+        'Radius jangkauan harus berupa angka antara 1 hingga 200 km.'
+      )
+    }
+    radiusKm = parsed
+  }
+
+  return {
+    ...(q ? { q } : {}),
+    ...(categoryId ? { categoryId } : {}),
+    ...(location ? { location } : {}),
+    ...(radiusKm !== undefined ? { radiusKm } : {}),
+  }
+}
+
 export function createServiceRouter(
   authMiddleware: RequestHandler = requireAuth
 ): Router {
   const router = Router()
 
-  router.get(
-    '/services',
+  const handlePublicSearch = () =>
     asyncHandler(async (req, res) => {
-      const categoryId = asString(req.query.categoryId).trim()
-      if (categoryId && !UUID_PATTERN.test(categoryId)) {
-        throw new AppError(
-          400,
-          'INVALID_CATEGORY_ID',
-          'Format ID kategori filter tidak valid.'
-        )
-      }
-
-      const services = await listPublicServices(
-        categoryId ? { categoryId } : undefined
-      )
-      sendSuccess(res, { services })
+      const filters = parseServiceSearchQuery(req.query)
+      const services = await listPublicServices(filters)
+      sendSuccess(res, {
+        services,
+        total: services.length,
+        filters,
+      })
     })
-  )
+
+  router.get('/services', handlePublicSearch())
+  router.get('/services/search', handlePublicSearch())
 
   router.get(
     '/services/mine',

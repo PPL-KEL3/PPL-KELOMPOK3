@@ -334,8 +334,11 @@ describe('TPR-2 / TPR-32: Pengujian Alur Pengelolaan Jasa (TC-SVC-01 s.d. TC-SVC
     assert.equal(memory.rows.length, 4)
   })
 
-  it('TC-SVC-02: Menolak penambahan layanan oleh penyedia yang belum terverifikasi (403 PROVIDER_NOT_VERIFIED)', async () => {
-    const response = await sendRequest<ApiErrorBody>(
+  it('TC-SVC-02: Penyedia belum terverifikasi tetap dapat menambah layanan (201, belum tampil publik)', async () => {
+    const response = await sendRequest<{
+      success: boolean
+      data: { service: ServiceDtoBody }
+    }>(
       buildTestApp({ id: PROVIDER_A_ID, role: 'provider', verification: 'pending' }),
       {
         method: 'POST',
@@ -349,9 +352,10 @@ describe('TPR-2 / TPR-32: Pengujian Alur Pengelolaan Jasa (TC-SVC-01 s.d. TC-SVC
       }
     )
 
-    assert.equal(response.status, 403)
-    assert.equal(response.body.error.code, 'PROVIDER_NOT_VERIFIED')
-    assert.equal(memory.rows.length, 3)
+    assert.equal(response.status, 201)
+    assert.equal(response.body.data.service.name, 'Servis Mesin Cuci')
+    assert.equal(response.body.data.service.providerId, PROVIDER_A_ID)
+    assert.equal(memory.rows.length, 4)
   })
 
   it('TC-SVC-03: Pelanggan hanya melihat layanan yang dipublikasikan (200 OK, tanpa layanan nonaktif)', async () => {
