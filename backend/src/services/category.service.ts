@@ -195,6 +195,14 @@ const supabaseCategoryStore: CategoryStore = {
       if (code === '42P01' || code === 'PGRST205') {
         return { count: 0, error: null }
       }
+      // Policy RLS layanan dapat menolak pembacaan anonim. Daftar kategori
+      // tetap harus bisa dimuat; angka pemakaian hanya informasi tambahan.
+      if (code === '42501') {
+        console.warn('[category] Usage count is not readable by this session', {
+          action: 'check_relation',
+        })
+        return { count: 0, error: null }
+      }
       return { count: 0, error }
     }
 
@@ -310,7 +318,11 @@ async function resolveCategoryUsageCount(row: CategoryRow): Promise<number> {
 
   const { count, error } = await activeCategoryStore.countLinkedServices(row.id)
   if (error) {
-    throw mapCategoryDatabaseError('check_relation', error)
+    // Angka pemakaian kategori adalah metadata tambahan. Jangan gagalkan
+    // seluruh daftar kategori hanya karena policy RLS layanan menolak
+    // pembacaan dari sesi anonim.
+    logDatabaseError('check_relation', error)
+    return 0
   }
 
   return Math.max(0, count)

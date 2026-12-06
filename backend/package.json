@@ -7,7 +7,7 @@
     "dev": "ts-node-dev --respawn --transpile-only src/server.ts",
     "build": "tsc",
     "start": "node dist/server.js",
-    "test": "tsc && node --test dist/tests/category-test-cases.test.js dist/tests/category.test.js dist/tests/service-test-cases.test.js dist/tests/service.test.js dist/tests/service-search-test-cases.test.js dist/tests/service-search.test.js dist/tests/saved-search-test-cases.test.js dist/tests/saved-search.test.js dist/tests/provider-profile.test.js dist/tests/package-test-cases.test.js dist/tests/package.test.js dist/tests/portfolio-test-cases.test.js dist/tests/portfolio.test.js dist/tests/favorite-test-cases.test.js dist/tests/favorite.test.js",
+    "test": "tsc && node --test dist/tests/category-test-cases.test.js dist/tests/category.test.js dist/tests/service-test-cases.test.js dist/tests/service.test.js dist/tests/service-search-test-cases.test.js dist/tests/service-search.test.js dist/tests/saved-search-test-cases.test.js dist/tests/saved-search.test.js dist/tests/provider-profile.test.js dist/tests/package-test-cases.test.js dist/tests/package.test.js dist/tests/portfolio-test-cases.test.js dist/tests/portfolio.test.js dist/tests/favorite-test-cases.test.js dist/tests/favorite.test.js dist/tests/provider-availability.test.js dist/tests/provider-verification.test.js dist/tests/addon-test-cases.test.js dist/tests/addon.test.js",
     "test:tpr127": "tsc && node --test dist/tests/category-test-cases.test.js",
     "test:tpr28": "tsc && node --test dist/tests/category.test.js",
     "test:tpr128": "tsc && node --test dist/tests/service-test-cases.test.js",
@@ -23,10 +23,14 @@
     "test:tpr96": "tsc && node --test dist/tests/favorite.test.js",
     "test:tpr136": "tsc && node --test dist/tests/review-test-cases.test.js",
     "test:tpr100": "tsc && node --test dist/tests/review.test.js",
+    "test:tpr12": "tsc && node --test dist/tests/provider-availability.test.js",
+    "test:tpr11": "tsc && node --test dist/tests/provider-verification.test.js",
     "test:tpr139": "tsc && node --test dist/tests/service-search-test-cases.test.js",
     "test:tpr36": "tsc && node --test dist/tests/service-search.test.js",
     "test:tpr140": "tsc && node --test dist/tests/saved-search-test-cases.test.js",
-    "test:tpr40": "tsc && node --test dist/tests/saved-search.test.js"
+    "test:tpr40": "tsc && node --test dist/tests/saved-search.test.js",
+    "test:tpr141": "tsc && node --test dist/tests/addon-test-cases.test.js",
+    "test:tpr52": "tsc && node --test dist/tests/addon.test.js"
   },
   "dependencies": {
     "@supabase/supabase-js": "^2.47.0",

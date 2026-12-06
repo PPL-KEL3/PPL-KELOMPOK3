@@ -46,9 +46,10 @@ export function getWorkHours(
 }
 
 /**
- * Availability endpoint belum ada di repository. Fungsi ini hanya memetakan
- * jam operasional yang benar-benar tersimpan menjadi slot tampilan 60 menit;
- * backend TPR-74 tetap harus menjadi sumber kebenaran slot/fuller nantinya.
+ * Helper tampilan lama untuk memetakan jam operasional menjadi slot 60 menit.
+ * Form booking kini memakai `availabilityApi` (TPR-12) sebagai sumber
+ * kebenaran karena harus memperhitungkan booking aktif, slot ditutup, dan
+ * waktu libur penyedia.
  */
 export function deriveHourlySlots(
   value: string,
