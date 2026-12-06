@@ -24,8 +24,15 @@
 .booking-helper, .booking-summary__note { color: var(--gray); font-size: 11px; line-height: 1.5; }
 .booking-subheading { margin-top: 4px; color: var(--charcoal); font-size: 13px; }
 .booking-slots { display: grid; grid-template-columns: repeat(auto-fill, minmax(125px, 1fr)); gap: 9px; }
-.booking-slot { padding: 11px 8px; border: 1px solid var(--gray-light); border-radius: 10px; background: var(--white); color: var(--charcoal); font: inherit; font-size: 12px; font-weight: 700; }
-.booking-slot:hover, .booking-slot.is-selected { border-color: var(--forest-700); background: var(--sage-100); color: var(--forest-950); }
+.booking-slot { display: grid; justify-items: center; gap: 2px; padding: 11px 8px; border: 1px solid var(--gray-light); border-radius: 10px; background: var(--white); color: var(--charcoal); font: inherit; font-size: 12px; font-weight: 700; }
+.booking-slot small { color: var(--gray); font-size: 9px; font-weight: 600; }
+.booking-slot:hover:not(:disabled), .booking-slot.is-selected { border-color: var(--forest-700); background: var(--sage-100); color: var(--forest-950); }
+.booking-slot:disabled { cursor: not-allowed; }
+.booking-slot--booked { border-style: dashed; background: #f4f1ea; color: #8b7b56; }
+.booking-slot--closed { border-style: dashed; background: var(--sage-50); color: var(--gray); }
+.booking-slot--closed small, .booking-slot--booked small { color: inherit; }
+.booking-error--stacked { align-items: center; flex-wrap: wrap; }
+.booking-slot-retry { margin-left: auto; min-height: 28px; border: 1px solid #e3b6b1; border-radius: 8px; padding: 0 10px; background: #fff8f7; color: #9e3c35; font: inherit; font-size: 10px; font-weight: 800; }
 .booking-empty { display: flex; align-items: center; gap: 8px; padding: 13px; border-radius: 10px; background: var(--sage-50); color: var(--gray); font-size: 12px; }
 .booking-packages { display: grid; gap: 9px; }
 .booking-package { display: flex; align-items: center; justify-content: space-between; gap: 12px; padding: 13px; border: 1px solid var(--gray-light); border-radius: 10px; background: var(--white); text-align: left; }
