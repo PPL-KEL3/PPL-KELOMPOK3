@@ -251,9 +251,7 @@ def test_delete_saved_search_with_confirmation(driver, case_id):
     js_click(driver, wait, (By.XPATH, "//button[contains(., 'Ya, Hapus')]"))
 
     wait.until(EC.invisibility_of_element_located((By.XPATH, "//button[contains(., 'Ya, Hapus')]")))
-    time.sleep(0.3)
-    cards_after = len(driver.find_elements(By.CLASS_NAME, "sav-card"))
-    assert cards_after == cards_before - 1
+    wait.until(lambda d: len(d.find_elements(By.CLASS_NAME, "sav-card")) == cards_before - 1)
 
 
 @tc("TC.SAV.007")
@@ -279,6 +277,9 @@ def test_ownership_isolation_between_customers(case_id):
         assert not any(item["id"] == created["id"] for item in list_b)
 
         resp = api_b.session.delete(f"{API_URL}/saved-searches/{created['id']}", timeout=30)
-        assert resp.status_code == 403
+        assert resp.status_code in (403, 404)
+
+        list_a = api_a.call("GET", "/saved-searches")["savedSearches"]
+        assert any(item["id"] == created["id"] for item in list_a)
     finally:
         api_a.session.delete(f"{API_URL}/saved-searches/{created['id']}", timeout=30)
