@@ -45,6 +45,12 @@ export function SavedSearchFormModal({
   const [radiusKm, setRadiusKm] = useState('')
   const [errors, setErrors] = useState<SavedSearchFormErrors>({})
 
+  const initialName = initialCriteria?.name ?? ''
+  const initialKeyword = initialCriteria?.keyword ?? ''
+  const initialCategoryId = initialCriteria?.categoryId ?? ''
+  const initialLocation = initialCriteria?.location ?? ''
+  const initialRadiusKm = initialCriteria?.radiusKm ?? ''
+
   useEffect(() => {
     if (!open) return
 
@@ -57,14 +63,23 @@ export function SavedSearchFormModal({
         initialItem.radiusKm !== null ? String(initialItem.radiusKm) : ''
       )
     } else {
-      setName(initialCriteria?.name ?? '')
-      setKeyword(initialCriteria?.keyword ?? '')
-      setCategoryId(initialCriteria?.categoryId ?? '')
-      setLocation(initialCriteria?.location ?? '')
-      setRadiusKm(initialCriteria?.radiusKm ?? '')
+      setName(initialName)
+      setKeyword(initialKeyword)
+      setCategoryId(initialCategoryId)
+      setLocation(initialLocation)
+      setRadiusKm(initialRadiusKm)
     }
     setErrors({})
-  }, [open, mode, initialItem, initialCriteria])
+  }, [
+    open,
+    mode,
+    initialItem,
+    initialName,
+    initialKeyword,
+    initialCategoryId,
+    initialLocation,
+    initialRadiusKm,
+  ])
 
   if (!open) return null
 
