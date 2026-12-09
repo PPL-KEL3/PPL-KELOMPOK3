@@ -1,0 +1,250 @@
+.sav-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 18px;
+}
+
+.sav-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  min-height: 32px;
+  padding: 0 12px;
+  border: 1px solid var(--sage-200);
+  border-radius: var(--radius-pill);
+  background: var(--sage-50);
+  color: var(--forest-900);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.sav-primary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 8px;
+  min-height: 40px;
+  padding: 0 18px;
+  border: none;
+  border-radius: var(--radius-pill);
+  background: var(--forest-900);
+  color: var(--white);
+  font-size: 13px;
+  font-weight: 700;
+  transition: background 0.15s ease;
+}
+
+.sav-primary-btn:hover {
+  background: var(--forest-950);
+}
+
+.sav-secondary-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid var(--sage-200);
+  border-radius: var(--radius-pill);
+  background: var(--white);
+  color: var(--forest-900);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.sav-secondary-btn:hover {
+  background: var(--sage-50);
+}
+
+.sav-danger-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-height: 36px;
+  padding: 0 14px;
+  border: 1px solid #f0c2c2;
+  border-radius: var(--radius-pill);
+  background: #fff6f6;
+  color: #9a3c3c;
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.sav-danger-btn:hover {
+  background: #fbe5e5;
+}
+
+.sav-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(310px, 1fr));
+  gap: 16px;
+}
+
+.sav-card {
+  display: flex;
+  flex-direction: column;
+  justify-content: space-between;
+  gap: 14px;
+  padding: 20px;
+  border: 1px solid var(--gray-light);
+  border-radius: var(--radius-sm);
+  background: var(--white);
+}
+
+.sav-card__title {
+  margin-top: 6px;
+  color: var(--forest-950);
+  font-size: 17px;
+  font-weight: 800;
+  letter-spacing: -0.02em;
+}
+
+.sav-card__criteria {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 12px;
+}
+
+.sav-badge {
+  display: inline-flex;
+  align-items: center;
+  padding: 5px 10px;
+  border: 1px solid var(--sage-200);
+  border-radius: var(--radius-pill);
+  background: var(--sage-50);
+  color: var(--forest-900);
+  font-size: 11px;
+  font-weight: 700;
+}
+
+.sav-card__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+  padding-top: 12px;
+  border-top: 1px solid var(--gray-light);
+}
+
+.sav-empty {
+  display: grid;
+  justify-items: center;
+  gap: 10px;
+  padding: 40px 20px;
+  border: 1px dashed var(--sage-300);
+  border-radius: var(--radius-sm);
+  background: var(--sage-50);
+  text-align: center;
+}
+
+.sav-empty h3 {
+  color: var(--forest-950);
+  font-size: 17px;
+  font-weight: 800;
+}
+
+.sav-empty p {
+  max-width: 440px;
+  color: var(--gray);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.sav-notice {
+  margin-bottom: 16px;
+  padding: 12px 16px;
+  border: 1px solid var(--sage-300);
+  border-radius: var(--radius-sm);
+  background: var(--sage-100);
+  color: var(--forest-950);
+  font-size: 13px;
+  font-weight: 700;
+}
+
+.sav-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 60;
+  display: grid;
+  place-items: center;
+  padding: 16px;
+  background: rgba(22, 56, 45, 0.42);
+}
+
+.sav-modal {
+  width: 100%;
+  max-width: 480px;
+  padding: 24px;
+  border: 1px solid var(--sage-200);
+  border-radius: var(--radius-md);
+  background: var(--white);
+  box-shadow: var(--shadow-md);
+}
+
+.sav-modal h3 {
+  color: var(--forest-950);
+  font-size: 19px;
+  font-weight: 800;
+}
+
+.sav-modal p {
+  margin-top: 6px;
+  color: var(--gray);
+  font-size: 13px;
+  line-height: 1.5;
+}
+
+.sav-modal__actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 10px;
+  margin-top: 20px;
+}
+
+.sav-form {
+  display: grid;
+  gap: 14px;
+  margin-top: 16px;
+}
+
+.sav-field {
+  display: grid;
+  gap: 6px;
+}
+
+.sav-field label {
+  color: var(--forest-950);
+  font-size: 12px;
+  font-weight: 700;
+}
+
+.sav-field input,
+.sav-field select {
+  width: 100%;
+  min-height: 40px;
+  padding: 0 12px;
+  border: 1px solid var(--sage-200);
+  border-radius: 10px;
+  background: var(--white);
+  color: var(--charcoal);
+  font-size: 13px;
+}
+
+.sav-field input:focus,
+.sav-field select:focus {
+  outline: none;
+  border-color: var(--forest-700);
+  box-shadow: 0 0 0 3px rgba(50, 116, 92, 0.14);
+}
+
+.sav-field__error {
+  color: #9a3c3c;
+  font-size: 12px;
+  font-weight: 600;
+}
