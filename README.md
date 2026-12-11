@@ -164,8 +164,8 @@ Backend health check: http://localhost:4000/api/health
 ### 5. Menguji tiap role
 
 - Customer: buka `/register`, pilih Customer, daftar, verifikasi email bila diminta, lalu login. Pengguna diarahkan ke `/customer/dashboard`.
-- Provider: buka `/register`, pilih Penyedia Jasa. Provider langsung diarahkan ke `/provider/dashboard` tanpa menunggu verifikasi admin.
-- Admin: daftarkan akun biasa melalui Supabase Dashboard atau registrasi, lalu ubah role menjadi `admin` dengan SQL di atas. Login diarahkan ke `/admin/dashboard`.
+- Provider: buka `/register`, pilih Penyedia Jasa. Provider langsung masuk ke `/provider/dashboard` dan tetap dapat mengelola profil, layanan, paket, portofolio, serta jadwal. Data tersebut baru tampil ke publik setelah provider mengirim verifikasi dan admin menyetujui pengajuannya.
+- Admin: daftarkan akun biasa melalui Supabase Dashboard atau registrasi, lalu ubah role menjadi `admin` dengan SQL di atas. Login diarahkan ke `/admin/dashboard`, lalu buka `/admin/providers/verification` untuk memproses pengajuan.
 
 Jangan meng-hardcode akun pada source code. Buat akun uji langsung di project Supabase Anda.
 
@@ -176,6 +176,60 @@ Jangan meng-hardcode akun pada source code. Buat akun uji langsung di project Su
 - Setiap endpoint terlindungi memakai middleware `requireAuth`; middleware Next.js hanya lapisan UX.
 - Logout memanggil Supabase untuk mencabut sesi dan menghapus cookie.
 - Pesan error ke pengguna tidak memuat detail internal Supabase.
+
+## Verifikasi Penyedia Jasa
+
+Fitur verifikasi penyedia (TPR-11) menambahkan halaman:
+
+- Provider: `/provider/verification`
+- Admin: `/admin/providers/verification`
+
+Endpoint utama:
+
+- `GET /api/provider/verification`
+- `POST /api/provider/verification/upload-url`
+- `POST /api/provider/verification`
+- `POST /api/provider/verification/withdraw`
+- `GET /api/admin/provider-verifications`
+- `GET /api/admin/provider-verifications/:id`
+- `POST /api/admin/provider-verifications/:id/approve`
+- `POST /api/admin/provider-verifications/:id/reject`
+
+Jalankan migrasi berikut pada database Supabase sebelum menggunakan fitur:
+
+```text
+supabase/migrations/20261203000000_provider_verification.sql
+supabase/migrations/20261203000001_fix_public_service_policy.sql
+supabase/migrations/20261204000000_provider_management_without_verification.sql
+```
+
+Migrasi tersebut membuat tabel pengajuan, bucket privat `provider-verification`,
+aturan RLS, sinkronisasi status profil, serta pembatasan visibilitas publik agar
+hanya penyedia berstatus `verified` yang dapat tampil di katalog. Migrasi
+`20261204000000` memastikan penyedia belum terverifikasi tetap dapat mengelola
+layanan, paket, dan portofolio, tetapi datanya belum tampil ke publik.
+
+## Jadwal & Ketersediaan Penyedia
+
+Fitur pengelolaan jadwal (TPR-12) menambahkan halaman
+`/provider/dashboard/schedule` serta endpoint:
+
+- `GET /api/providers/me/availability`
+- `PATCH /api/providers/me/availability/schedule`
+- `POST /api/providers/me/availability/time-off`
+- `DELETE /api/providers/me/availability/time-off/:date`
+- `PATCH /api/providers/me/availability/slots`
+- `GET /api/providers/:id/availability`
+
+Jalankan migrasi berikut pada database Supabase sebelum menggunakan fitur:
+
+```text
+supabase/migrations/20261202000000_provider_availability.sql
+```
+
+Migrasi tersebut membuat tabel pengecualian jadwal, aturan RLS, dan trigger
+proteksi agar slot yang sudah memiliki booking aktif tidak dapat ditutup atau
+dibuat bentrok.
 
 ## Catatan Pengembangan
 

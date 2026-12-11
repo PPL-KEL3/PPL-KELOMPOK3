@@ -2,6 +2,7 @@ import { createSupabaseClient, supabaseConfigured } from '../config/supabase'
 import { AppError } from '../lib/errors'
 import type { DatabaseErrorLike } from './category.service'
 import { assertPendingBookingStatus, validateBookingSchedule, type ProviderOperatingHours } from './booking-validation.service'
+import { assertBookingSlotAvailable } from './provider-availability.service'
 
 export const BOOKING_STATUSES = {
   PENDING_PROVIDER_CONFIRMATION: 'pending_provider_confirmation',
@@ -141,7 +142,13 @@ function mapDbError(action: string, error: DatabaseErrorLike): AppError {
     }
     return new AppError(409, 'BOOKING_SLOT_UNAVAILABLE', 'Jadwal yang kamu pilih sudah tidak tersedia. Silakan pilih waktu lain.')
   }
-  if (code === '23514') return new AppError(400, 'VALIDATION_ERROR', 'Data booking tidak valid.')
+  if (code === '23514') {
+    const text = `${error.message ?? ''} ${error.details ?? ''}`
+    if (text.includes('PROVIDER_AVAILABILITY_CONFLICT')) {
+      return new AppError(409, 'BOOKING_SLOT_UNAVAILABLE', 'Slot tersebut baru saja ditutup atau sudah dipesan. Silakan pilih waktu lain.', { workTime: 'Pilih slot yang masih tersedia.' })
+    }
+    return new AppError(400, 'VALIDATION_ERROR', 'Data booking tidak valid.')
+  }
   if (code === '22P02') return new AppError(400, 'INVALID_BOOKING_ID', 'Format ID booking tidak valid.')
   if (code === '42501') return new AppError(403, 'BOOKING_OWNERSHIP_FORBIDDEN', 'Kamu tidak memiliki akses ke booking ini.')
   if (code === '42P01' || code === 'PGRST205') return new AppError(503, 'BOOKING_TABLE_UNAVAILABLE', 'Tabel booking belum tersedia pada database.')
@@ -185,6 +192,7 @@ export async function createBooking(input: CreateBookingInput, customerId: strin
   if (scheduleResult.error) throw mapDbError('find_provider_schedule', scheduleResult.error)
   if (!scheduleResult.data) throw new AppError(409, 'PROVIDER_SCHEDULE_UNAVAILABLE', 'Jadwal operasional penyedia belum tersedia.')
   validateBookingSchedule(input.workDate, input.workTime, scheduleResult.data)
+  await assertBookingSlotAvailable(service.provider_id, input.workDate, input.workTime)
 
   let price = Number(service.price)
   if (input.packageId) {
@@ -222,7 +230,13 @@ export async function updateCustomerBooking(id: string, input: UpdateBookingInpu
   const scheduleResult = await activeBookingStore.findProviderOperatingHours(existing.provider_id, accessToken)
   if (scheduleResult.error) throw mapDbError('find_provider_schedule_update', scheduleResult.error)
   if (!scheduleResult.data) throw new AppError(409, 'PROVIDER_SCHEDULE_UNAVAILABLE', 'Jadwal operasional penyedia belum tersedia.')
-  validateBookingSchedule(input.workDate ?? existing.work_date, input.workTime ?? existing.work_time, scheduleResult.data)
+  const nextWorkDate = input.workDate ?? existing.work_date
+  const nextWorkTime = input.workTime ?? existing.work_time
+  validateBookingSchedule(nextWorkDate, nextWorkTime, scheduleResult.data)
+  const scheduleChanged = nextWorkDate !== existing.work_date || nextWorkTime.trim() !== existing.work_time.trim()
+  if (scheduleChanged) {
+    await assertBookingSlotAvailable(existing.provider_id, nextWorkDate, nextWorkTime)
+  }
   const payload: Record<string, unknown> = {}
   if (input.workDate !== undefined) payload.work_date = input.workDate
   if (input.workTime !== undefined) payload.work_time = input.workTime.trim()
