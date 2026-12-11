@@ -2,9 +2,10 @@ import { createSupabaseClient, supabaseConfigured } from '../config/supabase'
 import { AppError } from '../lib/errors'
 import type { DatabaseErrorLike } from './category.service'
 import {
-  assertFuturePlanDates, validatePlanSchedule,
+  assertFuturePlanDates, assertPlanCancellable, assertPlanEditable, validatePlanSchedule, validatePlanUpdate,
   type CreatePlanInput, type PlanScheduleInput, type PlanStatus,
 } from './recurring-plan-validation'
+import { getPublicDayAvailability, todayUtc, type DailyAvailability } from './provider-availability.service'
 
 export interface RecurringPlanRow {
   id: string
@@ -28,6 +29,7 @@ export interface RecurringPlanRow {
 type Result<T> = Promise<{ data: T | null; error: DatabaseErrorLike | null }>
 export interface RecurringPlanStore {
   findService(id: string, token: string): Result<{ id: string; provider_id: string; is_active: boolean }>
+  findProvider(providerId: string, token: string): Result<{ profile_id: string; is_public: boolean }>
   findPackage(id: string, serviceId: string, token: string): Result<{ id: string; is_active: boolean; deleted_at: string | null }>
   list(customerId: string, token: string): Result<RecurringPlanRow[]>
   find(id: string, customerId: string, token: string): Result<RecurringPlanRow>
@@ -43,6 +45,10 @@ function client(token: string) {
 export const supabaseRecurringPlanStore: RecurringPlanStore = {
   async findService(id, token) {
     const { data, error } = await client(token).from('services').select('id, provider_id, is_active').eq('id', id).maybeSingle()
+    return { data, error }
+  },
+  async findProvider(providerId, token) {
+    const { data, error } = await client(token).from('provider_profiles').select('profile_id, is_public').eq('profile_id', providerId).maybeSingle()
     return { data, error }
   },
   async findPackage(id, serviceId, token) {
@@ -74,8 +80,10 @@ export function mapPlanDatabaseError(error: DatabaseErrorLike): AppError {
   if (error.code === '23503') return new AppError(400, 'INVALID_PLAN_REFERENCE', 'Jasa, paket, atau penyedia rencana tidak tersedia.')
   if (error.code === '42501') return new AppError(403, 'PLAN_FORBIDDEN', 'Kamu tidak memiliki izin untuk mengelola rencana ini.')
   if (error.code === '23514') {
-    if (error.message?.includes('PLAN_LOCKED')) return new AppError(409, 'PLAN_LOCKED', 'Rencana ini tidak dapat diubah.')
-    if (error.message?.includes('PLAN_REFERENCE_UNAVAILABLE')) return new AppError(409, 'PLAN_REFERENCE_UNAVAILABLE', 'Jasa atau paket sudah tidak tersedia. Muat ulang pilihan jasa.')
+    if (error.message?.includes('PLAN_LOCKED')) return new AppError(409, 'PLAN_LOCKED', 'Rencana ini tidak dapat diubah.', { status: 'Muat ulang status rencana.' })
+    if (error.message?.includes('PLAN_DATE_IN_PAST')) return new AppError(400, 'PLAN_DATE_IN_PAST', 'Tanggal jadwal baru tidak boleh di masa lalu.', { startDate: 'Periksa kembali tanggal jadwal.' })
+    if (error.message?.includes('PLAN_IDENTITY_IMMUTABLE')) return new AppError(400, 'PLAN_FIELD_FORBIDDEN', 'Identitas jasa, paket, dan pemilik rencana tidak dapat diubah.')
+    if (error.message?.includes('PLAN_REFERENCE_UNAVAILABLE')) return new AppError(409, 'PLAN_REFERENCE_UNAVAILABLE', 'Jasa atau paket sudah tidak tersedia. Muat ulang pilihan jasa.', { serviceId: 'Periksa ketersediaan jasa dan paket.' })
     return new AppError(400, 'VALIDATION_ERROR', 'Data rencana berulang tidak valid.')
   }
   console.error('[recurring-plan] Database error', { code: error.code ?? 'unknown' })
@@ -93,7 +101,49 @@ export function mapPlan(row: RecurringPlanRow) {
   }
 }
 
-export function createRecurringPlanService(store: RecurringPlanStore = supabaseRecurringPlanStore) {
+export function createRecurringPlanService(
+  store: RecurringPlanStore = supabaseRecurringPlanStore,
+  loadDay: (providerId: string, date: string) => Promise<DailyAvailability> = getPublicDayAvailability,
+) {
+  async function validateReferences(serviceId: string, packageId: string | null, token: string, providerId?: string) {
+    const service = await store.findService(serviceId, token)
+    if (service.error) throw mapPlanDatabaseError(service.error)
+    if (!service.data?.is_active) throw new AppError(404, 'SERVICE_NOT_FOUND', 'Jasa tidak ditemukan atau sudah tidak aktif.', { serviceId: 'Jasa tidak tersedia.' })
+    if (providerId && service.data.provider_id !== providerId) {
+      throw new AppError(409, 'PLAN_REFERENCE_UNAVAILABLE', 'Penyedia jasa berubah. Rencana ini tidak dapat diperbarui.', { serviceId: 'Referensi penyedia tidak lagi sesuai.' })
+    }
+    const provider = await store.findProvider(service.data.provider_id, token)
+    if (provider.error) throw mapPlanDatabaseError(provider.error)
+    if (!provider.data?.is_public) {
+      throw new AppError(409, 'PLAN_REFERENCE_UNAVAILABLE', 'Profil publik penyedia tidak lagi tersedia.', { serviceId: 'Penyedia belum dapat digunakan.' })
+    }
+    if (packageId) {
+      const pkg = await store.findPackage(packageId, serviceId, token)
+      if (pkg.error) throw mapPlanDatabaseError(pkg.error)
+      if (!pkg.data?.is_active || pkg.data.deleted_at) throw new AppError(404, 'PACKAGE_NOT_FOUND', 'Paket tidak ditemukan atau tidak sesuai jasa.', { packageId: 'Paket tidak tersedia untuk jasa ini.' })
+    }
+    return service.data
+  }
+  async function validateAnchor(providerId: string, schedule: PlanScheduleInput) {
+    let day: DailyAvailability
+    try { day = await loadDay(providerId, schedule.startDate) }
+    catch (error) {
+      if (error instanceof AppError && error.status === 404) {
+        throw new AppError(409, 'PLAN_REFERENCE_UNAVAILABLE', 'Profil atau jadwal publik penyedia tidak tersedia.', { serviceId: 'Periksa ketersediaan penyedia.' })
+      }
+      throw new AppError(503, 'PLAN_AVAILABILITY_UNAVAILABLE', 'Ketersediaan penyedia belum dapat diperiksa. Silakan coba lagi.', { workTime: 'Coba periksa jadwal kembali.' })
+    }
+    if (!day || day.date !== schedule.startDate) {
+      throw new AppError(503, 'PLAN_AVAILABILITY_UNAVAILABLE', 'Jadwal penyedia untuk tanggal ini belum dapat diperiksa.', { startDate: 'Coba periksa jadwal kembali.' })
+    }
+    if (!day.isOpen || day.isDayOff) {
+      throw new AppError(409, 'PLAN_DAY_UNAVAILABLE', 'Penyedia tidak tersedia pada tanggal mulai tersebut.', { startDate: 'Pilih hari operasional penyedia yang tersedia.' })
+    }
+    // Reuse actual TPR-12 slots; no invented duration or recurrence expansion.
+    if (!day.slots.some((slot) => slot.startTime === schedule.workTime && slot.status === 'available')) {
+      throw new AppError(409, 'PLAN_SLOT_UNAVAILABLE', 'Waktu mulai tidak cocok dengan slot tersedia penyedia.', { workTime: 'Pilih waktu mulai dari slot yang tersedia.' })
+    }
+  }
   async function load(id: string, customerId: string, token: string) {
     const result = await store.find(id, customerId, token)
     if (result.error) throw mapPlanDatabaseError(result.error)
@@ -118,16 +168,10 @@ export function createRecurringPlanService(store: RecurringPlanStore = supabaseR
     async create(input: CreatePlanInput, customerId: string, token: string) {
       validatePlanSchedule(input)
       assertFuturePlanDates(input)
-      const service = await store.findService(input.serviceId, token)
-      if (service.error) throw mapPlanDatabaseError(service.error)
-      if (!service.data?.is_active) throw new AppError(404, 'SERVICE_NOT_FOUND', 'Jasa tidak ditemukan atau sudah tidak aktif.')
-      if (input.packageId) {
-        const pkg = await store.findPackage(input.packageId, input.serviceId, token)
-        if (pkg.error) throw mapPlanDatabaseError(pkg.error)
-        if (!pkg.data?.is_active || pkg.data.deleted_at) throw new AppError(404, 'PACKAGE_NOT_FOUND', 'Paket tidak ditemukan atau tidak sesuai jasa.')
-      }
+      const service = await validateReferences(input.serviceId, input.packageId, token)
+      await validateAnchor(service.provider_id, input)
       const result = await store.insert({
-        customer_id: customerId, provider_id: service.data.provider_id, service_id: input.serviceId, package_id: input.packageId,
+        customer_id: customerId, provider_id: service.provider_id, service_id: input.serviceId, package_id: input.packageId,
         frequency: input.frequency, start_date: input.startDate, end_date: input.endDate, work_time: input.workTime,
       }, token)
       if (result.error) throw mapPlanDatabaseError(result.error)
@@ -136,25 +180,22 @@ export function createRecurringPlanService(store: RecurringPlanStore = supabaseR
     },
     async update(id: string, input: Partial<PlanScheduleInput>, customerId: string, token: string) {
       const existing = await load(id, customerId, token)
-      if (existing.status !== 'active') throw new AppError(409, 'PLAN_LOCKED', 'Hanya rencana aktif yang dapat diubah.')
-      const schedule: PlanScheduleInput = {
-        frequency: input.frequency ?? existing.frequency,
-        startDate: input.startDate ?? existing.start_date,
-        endDate: input.endDate === undefined ? existing.end_date : input.endDate,
-        workTime: input.workTime ?? existing.work_time,
+      assertPlanEditable(existing.status)
+      const schedule = validatePlanUpdate({
+        frequency: existing.frequency, startDate: existing.start_date,
+        endDate: existing.end_date, workTime: existing.work_time,
+      }, input)
+      await validateReferences(existing.service_id, existing.package_id, token, existing.provider_id)
+      const anchorChanged = schedule.startDate !== existing.start_date || schedule.workTime !== existing.work_time
+      if (anchorChanged && schedule.startDate >= todayUtc()) {
+        await validateAnchor(existing.provider_id, schedule)
       }
-      // Explicit nulls for required fields must not be silently treated as absent.
-      validatePlanSchedule({ ...schedule, ...input })
-      assertFuturePlanDates({
-        ...(input.startDate !== existing.start_date ? { startDate: input.startDate } : {}),
-        ...(input.endDate !== existing.end_date ? { endDate: input.endDate } : {}),
-      })
       return write(existing, { frequency: schedule.frequency, start_date: schedule.startDate, end_date: schedule.endDate, work_time: schedule.workTime }, token)
     },
     async cancel(id: string, customerId: string, token: string) {
       const existing = await load(id, customerId, token)
+      assertPlanCancellable(existing.status)
       if (existing.status === 'cancelled') return mapPlan(existing)
-      if (existing.status !== 'active') throw new AppError(409, 'PLAN_LOCKED', 'Rencana selesai tidak dapat dibatalkan.')
       return write(existing, { status: 'cancelled' }, token)
     },
   }

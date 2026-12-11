@@ -6,9 +6,11 @@ import express, { type NextFunction, type Request, type RequestHandler, type Res
 import { AppError } from '../lib/errors'
 import { sendError } from '../lib/http'
 import { createRecurringPlanRouter } from '../routes/recurring-plan.routes'
-import { createRecurringPlanService, type RecurringPlanRow, type RecurringPlanStore } from '../services/recurring-plan.service'
-import { parseCreatePlan } from '../services/recurring-plan-validation'
+import { createRecurringPlanService, mapPlanDatabaseError, type RecurringPlanRow, type RecurringPlanStore } from '../services/recurring-plan.service'
+import { assertFuturePlanDates, parseCreatePlan, validatePlanUpdate } from '../services/recurring-plan-validation'
 import { mapServiceListingDatabaseError } from '../services/service-listing.service'
+import { buildDayAvailability, type DailyAvailability } from '../services/provider-availability.service'
+import type { OperatingHours } from '../services/provider-profile.service'
 
 const CUSTOMER = '11111111-1111-4111-8111-111111111111'
 const OTHER = '22222222-2222-4222-8222-222222222222'
@@ -18,16 +20,28 @@ const PACKAGE = '55555555-5555-4555-8555-555555555555'
 const PLAN = '66666666-6666-4666-8666-666666666666'
 const input = { serviceId: SERVICE, packageId: null, frequency: 'weekly', startDate: '2099-01-05', endDate: null, workTime: '09:00' }
 const ok = <T>(data: T | null) => ({ data, error: null })
+const HOURS: OperatingHours = Object.fromEntries(
+  ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday']
+    .map((day) => [day, { isOpen: true, open: '08:00', close: '18:00' }]),
+) as OperatingHours
+const defaultDay = async (_providerId: string, date: string) => buildDayAvailability(date, HOURS, [{
+  id: 'custom', workDate: date, kind: 'open', startTime: '10:30', endTime: '11:30',
+  reason: null, createdAt: '', updatedAt: '',
+}], [])
 
-function fixture() {
+function fixture(loadDay: (providerId: string, date: string) => Promise<DailyAvailability> = defaultDay) {
   const rows = new Map<string, RecurringPlanRow>()
   const writes: Record<string, unknown>[] = []
   let fail = false
   let conflict = false
   let unavailable = false
+  let packageUnavailable = false
+  let providerChanged = false
+  let providerHidden = false
   const store: RecurringPlanStore = {
-    async findService(id) { return ok(!unavailable && id === SERVICE ? { id, provider_id: PROVIDER, is_active: true } : null) },
-    async findPackage(id, serviceId) { return ok(id === PACKAGE && serviceId === SERVICE ? { id, is_active: true, deleted_at: null } : null) },
+    async findService(id) { return ok(!unavailable && id === SERVICE ? { id, provider_id: providerChanged ? OTHER : PROVIDER, is_active: true } : null) },
+    async findProvider(profile_id) { return ok({ profile_id, is_public: !providerHidden }) },
+    async findPackage(id, serviceId) { return ok(id === PACKAGE && serviceId === SERVICE ? { id, is_active: !packageUnavailable, deleted_at: null } : null) },
     async list(customerId) { return fail ? { data: null, error: { code: '42P01' } } : ok([...rows.values()].filter((row) => row.customer_id === customerId).map((row) => ({ ...row }))) },
     async find(id, customerId) {
       const row = rows.get(id)
@@ -66,7 +80,7 @@ function fixture() {
   }
   const app = express()
   app.use(express.json())
-  app.use('/api', createRecurringPlanRouter(auth, createRecurringPlanService(store)))
+  app.use('/api', createRecurringPlanRouter(auth, createRecurringPlanService(store, loadDay)))
   app.use((error: unknown, _req: Request, res: Response, _next: NextFunction) => {
     if (error instanceof AppError) sendError(res, error.status, error.code, error.message, error.fields)
     else if (typeof error === 'object' && error !== null && (error as { type?: string }).type === 'entity.parse.failed') sendError(res, 400, 'INVALID_JSON', 'Format permintaan tidak valid.')
@@ -92,7 +106,12 @@ function fixture() {
       await new Promise<void>((resolve, reject) => server.close((error) => error ? reject(error) : resolve()))
     }
   }
-  return { request, rows, writes, store, setFail: () => { fail = true }, setConflict: () => { conflict = true }, setUnavailable: () => { unavailable = true } }
+  return {
+    request, rows, writes, store,
+    setFail: () => { fail = true }, setConflict: () => { conflict = true }, setUnavailable: () => { unavailable = true },
+    setPackageUnavailable: () => { packageUnavailable = true }, setProviderChanged: () => { providerChanged = true },
+    setProviderHidden: () => { providerHidden = true },
+  }
 }
 
 test('TPR-82: create/list/detail, DTO and session-owned identity', async () => {
@@ -240,4 +259,143 @@ test('TPR-82: protected service deletion reports the new FK without changing oth
   assert.equal(mapServiceListingDatabaseError('delete', { code: '23503', message: 'recurring_service_plans_service_id_fkey' }).code, 'SERVICE_HAS_RECURRING_PLANS')
   assert.equal(mapServiceListingDatabaseError('delete', { code: '23503', message: 'bookings_service_fkey' }).code, 'SERVICE_IN_USE')
   assert.equal(mapServiceListingDatabaseError('delete', { code: '23503', message: 'service_packages_service_id_fkey' }).code, 'SERVICE_HAS_PACKAGES')
+})
+
+test('TPR-83: rejects unavailable day, closed/booked/off-grid slot before any insert', async () => {
+  for (const kind of ['day_off', 'closed', 'booked', 'off-grid'] as const) {
+    const f = fixture(async (_providerId, date) => buildDayAvailability(date, HOURS,
+      kind === 'day_off' || kind === 'closed' ? [{
+        id: 'override', workDate: date, kind, startTime: kind === 'closed' ? '09:00' : null,
+        endTime: kind === 'closed' ? '10:00' : null, reason: null, createdAt: '', updatedAt: '',
+      }] : [],
+      kind === 'booked' ? ['09.00–10.00'] : [],
+    ))
+    const result = await f.request('POST', '', { ...input, workTime: kind === 'off-grid' ? '09:15' : '09:00' })
+    assert.equal(result.status, 409, kind)
+    assert.ok(result.error.fields?.[kind === 'day_off' ? 'startDate' : 'workTime'])
+    assert.equal(f.writes.length, 0)
+    assert.equal(f.rows.size, 0)
+  }
+})
+
+test('TPR-83: availability failure fails closed and leaves no writes', async () => {
+  const f = fixture(async () => { throw new Error('availability offline') })
+  const result = await f.request('POST', '', input)
+  assert.equal(result.status, 503)
+  assert.equal(result.error.code, 'PLAN_AVAILABILITY_UNAVAILABLE')
+  assert.ok(result.error.fields?.workTime)
+  assert.equal(f.writes.length, 0)
+})
+
+test('TPR-83: update revalidates final end date, preserves omitted fields and explicit null', () => {
+  const current = { ...parseCreatePlan(input), startDate: '2000-01-01', endDate: '2001-01-01' }
+  assert.throws(
+    () => validatePlanUpdate(current, { frequency: 'monthly' }, '2026-12-11'),
+    (error: unknown) => error instanceof AppError && Boolean(error.fields?.endDate),
+  )
+  const saved = validatePlanUpdate(current, { endDate: null, frequency: 'monthly' }, '2026-12-11')
+  assert.equal(saved.startDate, current.startDate)
+  assert.equal(saved.workTime, current.workTime)
+  assert.equal(saved.endDate, null)
+  assert.throws(() => validatePlanUpdate(saved, { startDate: '2025-01-01' }, '2026-12-11'))
+  assert.throws(() => validatePlanUpdate(saved, { endDate: '' } as unknown as Parameters<typeof validatePlanUpdate>[1]))
+  assert.throws(() => validatePlanUpdate(saved, { workTime: undefined }))
+  assert.throws(() => validatePlanUpdate(saved, { workTime: '09:00\n' }))
+})
+
+test('TPR-83: invalid partial update never mutates the persisted record', async () => {
+  const f = fixture()
+  await f.request('POST', '', { ...input, endDate: '2099-03-01' })
+  const before = { ...f.rows.get(PLAN)! }
+  for (const patch of [{ startDate: '2099-04-01' }, { frequency: 'daily' }, { endDate: '' }, { workTime: '09:15' }]) {
+    const result = await f.request('PATCH', `/${PLAN}`, patch)
+    assert.ok([400, 409].includes(result.status))
+    assert.deepEqual(f.rows.get(PLAN), before)
+  }
+  assert.equal(f.writes.length, 1)
+})
+
+test('TPR-83: update rechecks inactive service/package/provider, cancellation remains possible', async () => {
+  for (const scenario of ['service', 'package', 'provider', 'hidden-profile']) {
+    const f = fixture()
+    await f.request('POST', '', { ...input, packageId: PACKAGE })
+    const before = { ...f.rows.get(PLAN)! }
+    if (scenario === 'service') f.setUnavailable()
+    else if (scenario === 'package') f.setPackageUnavailable()
+    else if (scenario === 'provider') f.setProviderChanged()
+    else f.setProviderHidden()
+    const result = await f.request('PATCH', `/${PLAN}`, { frequency: 'monthly' })
+    assert.ok([404, 409].includes(result.status), scenario)
+    assert.deepEqual(f.rows.get(PLAN), before)
+    assert.equal((await f.request('POST', `/${PLAN}/cancel`)).status, 200)
+    assert.deepEqual(f.writes[1], { status: 'cancelled' })
+  }
+})
+
+test('TPR-83: unchanged anchor is not rebooked/revalidated and old anchors are preserved', async () => {
+  let blocked = false
+  let reads = 0
+  const f = fixture(async (providerId, date) => {
+    reads++
+    if (blocked) throw new Error('schedule changed after creation')
+    return defaultDay(providerId, date)
+  })
+  await f.request('POST', '', input)
+  blocked = true
+  assert.equal((await f.request('PATCH', `/${PLAN}`, { frequency: 'monthly' })).status, 200)
+  assert.equal(reads, 1)
+  const row = f.rows.get(PLAN)!
+  row.start_date = '2000-01-01'
+  assert.equal((await f.request('PATCH', `/${PLAN}`, { workTime: '10:00' })).status, 200)
+  assert.equal(f.rows.get(PLAN)!.start_date, '2000-01-01')
+  assert.equal(reads, 1)
+  assert.equal((await f.request('POST', `/${PLAN}/cancel`)).status, 200)
+})
+
+test('TPR-83: conditional version/status guard catches cancellation during availability validation', async () => {
+  let racing = false
+  const f = fixture(async (providerId, date) => {
+    if (racing) {
+      const row = f.rows.get(PLAN)!
+      row.status = 'cancelled'
+      row.version++
+    }
+    return defaultDay(providerId, date)
+  })
+  await f.request('POST', '', input)
+  racing = true
+  const result = await f.request('PATCH', `/${PLAN}`, { workTime: '10:00' })
+  assert.equal(result.status, 409)
+  assert.equal(result.error.code, 'PLAN_UPDATE_CONFLICT')
+  assert.equal(f.rows.get(PLAN)!.status, 'cancelled')
+  assert.equal(f.rows.get(PLAN)!.work_time, '09:00')
+  assert.equal(f.writes.length, 1)
+})
+
+test('TPR-83: valid leap date and UTC day boundary follow existing date-only booking convention', () => {
+  assert.equal(parseCreatePlan({ ...input, startDate: '2096-02-29' }).startDate, '2096-02-29')
+  assert.throws(() => parseCreatePlan({ ...input, startDate: '2099-02-29' }))
+  assert.doesNotThrow(() => assertFuturePlanDates({ startDate: '2026-12-11', workTime: '00:00' }, '2026-12-11'))
+  assert.throws(
+    () => assertFuturePlanDates({ startDate: '2026-12-10' }, '2026-12-11'),
+    (error: unknown) => error instanceof AppError && Boolean(error.fields?.startDate),
+  )
+})
+
+test('TPR-83: missing/wrong-date availability is not treated as an available schedule', async () => {
+  const f = fixture(async (providerId) => defaultDay(providerId, '2099-02-01'))
+  const result = await f.request('POST', '', input)
+  assert.equal(result.status, 503)
+  assert.equal(result.error.code, 'PLAN_AVAILABILITY_UNAVAILABLE')
+  assert.equal(f.writes.length, 0)
+})
+
+test('TPR-83: DB guard errors retain safe field feedback and lifecycle response', () => {
+  const date = mapPlanDatabaseError({ code: '23514', message: 'PLAN_DATE_IN_PAST' })
+  assert.equal(date.status, 400)
+  assert.ok(date.fields?.startDate)
+  const locked = mapPlanDatabaseError({ code: '23514', message: 'PLAN_LOCKED' })
+  assert.equal(locked.status, 409)
+  assert.ok(locked.fields?.status)
+  assert.equal(mapPlanDatabaseError({ code: '23514', message: 'PLAN_IDENTITY_IMMUTABLE' }).code, 'PLAN_FIELD_FORBIDDEN')
 })

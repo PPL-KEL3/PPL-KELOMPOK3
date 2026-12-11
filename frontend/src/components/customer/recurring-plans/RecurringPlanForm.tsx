@@ -1,7 +1,7 @@
 'use client'
 
 import { useEffect, useRef, useState, type FormEvent } from 'react'
-import { availabilityApi, packageApi } from '@/lib/api'
+import { ApiError, availabilityApi, packageApi } from '@/lib/api'
 import { todayInputValue } from '@/lib/booking-utils'
 import { formatRupiah } from '@/data/mock-services'
 import type { ServiceItem } from '@/types/service'
@@ -25,9 +25,17 @@ export function RecurringPlanForm({ services, initial, onSubmit, onClose }: {
   const [retry, setRetry] = useState(0)
   const [availability, setAvailability] = useState('Pilih jasa dan tanggal untuk melihat ketersediaan awal.')
   const [error, setError] = useState<string | null>(null)
+  const [fieldErrors, setFieldErrors] = useState<Record<string, string>>({})
   const [busy, setBusy] = useState(false)
   const lock = useRef(false)
   const service = services.find((item) => item.id === draft.serviceId)
+  const field = (name: string) => ({
+    'aria-invalid': Boolean(fieldErrors[name]),
+    'aria-describedby': fieldErrors[name] ? `plan-error-${name}` : undefined,
+  })
+  const feedback = (name: string) => fieldErrors[name]
+    ? <p id={`plan-error-${name}`} className="booking-error">{fieldErrors[name]}</p>
+    : null
 
   useEffect(() => {
     if (initial || !draft.serviceId) return
@@ -66,8 +74,12 @@ export function RecurringPlanForm({ services, initial, onSubmit, onClose }: {
     lock.current = true
     setBusy(true)
     setError(null)
+    setFieldErrors({})
     try { await onSubmit(draft); onClose() }
-    catch (reason) { setError(reason instanceof Error ? reason.message : 'Rencana gagal diproses. Silakan coba lagi.') }
+    catch (reason) {
+      setError(reason instanceof Error ? reason.message : 'Rencana gagal diproses. Silakan coba lagi.')
+      if (reason instanceof ApiError) setFieldErrors(reason.fields ?? {})
+    }
     finally { lock.current = false; setBusy(false) }
   }
 
@@ -76,11 +88,11 @@ export function RecurringPlanForm({ services, initial, onSubmit, onClose }: {
       <h2 id="plan-form-title">{initial ? 'Edit Rencana Berulang' : 'Tambah Rencana Berulang'}</h2>
       <p className="booking-detail-note">Pengaturan rencana akan disimpan. Penyimpanan ini belum membuat booking otomatis.</p>
       {initial && <p className="booking-helper">{PLAN_CHANGE_NOTICE}</p>}
-      <form onSubmit={submit} className="plan-form">
+      <form onSubmit={submit} className="plan-form" onChange={() => { setError(null); setFieldErrors({}) }}>
         <fieldset disabled={busy}>
-          {initial ? <p><strong>{initial.serviceName}</strong> · {initial.providerName}<br />Paket: {initial.packageName ?? 'Tanpa paket'}</p> : <>
+          {initial ? <><p><strong>{initial.serviceName}</strong> · {initial.providerName}<br />Paket: {initial.packageName ?? 'Tanpa paket'}</p>{feedback('serviceId')}{feedback('packageId')}</> : <>
             <label htmlFor="plan-service">Jasa</label>
-            <select id="plan-service" className="booking-date-input" required value={draft.serviceId} onChange={(event) => {
+            <select id="plan-service" {...field('serviceId')} className="booking-date-input" required value={draft.serviceId} onChange={(event) => {
               setDraft({ ...draft, serviceId: event.target.value, packageId: null })
               setPackages([])
               setPackageState(event.target.value ? 'loading' : 'ready')
@@ -88,29 +100,35 @@ export function RecurringPlanForm({ services, initial, onSubmit, onClose }: {
               <option value="">Pilih jasa</option>
               {services.filter((item) => item.isActive).map((item) => <option key={item.id} value={item.id}>{item.name} — {item.businessName || item.providerName || 'Penyedia jasa'}</option>)}
             </select>
+            {feedback('serviceId')}
             {services.length === 0 && <p className="booking-helper">Belum ada jasa tersedia. Coba muat ulang daftar.</p>}
             {draft.serviceId && packageState === 'loading' && <p role="status">Memuat paket...</p>}
             {draft.serviceId && packageState === 'error' && <p className="booking-error" role="alert">Paket gagal dimuat. <button type="button" onClick={() => setRetry((value) => value + 1)}>Coba lagi</button></p>}
             {packageState === 'ready' && packages.length > 0 && <>
               <label htmlFor="plan-package">Paket layanan (opsional)</label>
-              <select id="plan-package" className="booking-date-input" value={draft.packageId ?? ''} onChange={(event) => setDraft({ ...draft, packageId: event.target.value || null })}>
+              <select id="plan-package" {...field('packageId')} className="booking-date-input" value={draft.packageId ?? ''} onChange={(event) => setDraft({ ...draft, packageId: event.target.value || null })}>
                 <option value="">Tanpa paket — {formatRupiah(service?.price ?? 0)}</option>
                 {packages.map((item) => <option key={item.id} value={item.id}>{item.name} — {formatRupiah(item.price)}</option>)}
               </select>
             </>}
+            {feedback('packageId')}
           </>}
           <label htmlFor="plan-frequency">Frekuensi layanan</label>
-          <select id="plan-frequency" className="booking-date-input" value={draft.frequency} onChange={(event) => setDraft({ ...draft, frequency: event.target.value as CreatePlanInput['frequency'] })}>
+          <select id="plan-frequency" {...field('frequency')} className="booking-date-input" value={draft.frequency} onChange={(event) => setDraft({ ...draft, frequency: event.target.value as CreatePlanInput['frequency'] })}>
             {Object.entries(PLAN_FREQUENCIES).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
           </select>
+          {feedback('frequency')}
           <label htmlFor="plan-start">Tanggal mulai{initial ? ' jadwal mendatang' : ''}</label>
-          <input id="plan-start" className="booking-date-input" type="date" required min={initial ? undefined : todayInputValue()} value={draft.startDate} onChange={(event) => setDraft({ ...draft, startDate: event.target.value })} />
+          <input id="plan-start" {...field('startDate')} className="booking-date-input" type="date" required min={initial ? undefined : todayInputValue()} value={draft.startDate} onChange={(event) => setDraft({ ...draft, startDate: event.target.value })} />
+          {feedback('startDate')}
           <label htmlFor="plan-time">Usulan waktu layanan</label>
-          <input id="plan-time" className="booking-date-input" type="time" required value={draft.workTime} onChange={(event) => setDraft({ ...draft, workTime: event.target.value })} />
+          <input id="plan-time" {...field('workTime')} className="booking-date-input" type="time" required value={draft.workTime} onChange={(event) => setDraft({ ...draft, workTime: event.target.value })} />
+          {feedback('workTime')}
           <p className="booking-helper" role="status">{availability}</p>
-          <p className="booking-helper">Ketersediaan hanya untuk tanggal mulai, bukan jaminan seluruh pengulangan. Waktu merupakan usulan dan belum menjadi booking.</p>
+          <p className="booking-helper">Untuk tanggal/jam awal yang baru, pilih jam mulai dari slot tersedia. Pemeriksaan ini bukan reservasi atau jaminan seluruh pengulangan. Batas tanggal lampau mengikuti hari UTC pada server.</p>
           <label htmlFor="plan-end">Tanggal akhir (opsional)</label>
-          <input id="plan-end" className="booking-date-input" type="date" min={draft.startDate || undefined} value={draft.endDate ?? ''} onChange={(event) => setDraft({ ...draft, endDate: event.target.value || null })} />
+          <input id="plan-end" {...field('endDate')} className="booking-date-input" type="date" min={draft.startDate || undefined} value={draft.endDate ?? ''} onChange={(event) => setDraft({ ...draft, endDate: event.target.value || null })} />
+          {feedback('endDate')}
         </fieldset>
         {error && <p className="booking-error" role="alert">{error}</p>}
         <div className="plan-actions">

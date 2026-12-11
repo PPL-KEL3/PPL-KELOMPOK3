@@ -1,4 +1,5 @@
 import { AppError } from '../lib/errors'
+import { isValidCalendarDate, isValidTime, todayUtc } from './provider-availability.service'
 
 export const PLAN_FREQUENCIES = ['weekly', 'fortnightly', 'monthly'] as const
 export type PlanFrequency = typeof PLAN_FREQUENCIES[number]
@@ -43,24 +44,49 @@ export function validatePlanSchedule(input: PlanScheduleInput): void {
   const errors: Record<string, string> = {}
   const validDate = (value: unknown): value is string => {
     if (typeof value !== 'string' || !/^[1-9]\d{3}-\d{2}-\d{2}$/.test(value)) return false
-    const parsed = new Date(`${value}T00:00:00.000Z`)
-    return !Number.isNaN(parsed.getTime()) && parsed.toISOString().slice(0, 10) === value
+    return isValidCalendarDate(value)
   }
   if (!PLAN_FREQUENCIES.includes(input.frequency)) errors.frequency = 'Pilih weekly, fortnightly, atau monthly.'
   if (!validDate(input.startDate)) errors.startDate = 'Gunakan tanggal mulai yang valid (YYYY-MM-DD).'
   if (input.endDate !== null && !validDate(input.endDate)) errors.endDate = 'Gunakan tanggal akhir yang valid atau null.'
-  if (typeof input.workTime !== 'string' || !/^([01]\d|2[0-3]):[0-5]\d$/.test(input.workTime)) errors.workTime = 'Gunakan waktu HH:mm, misalnya 09:00.'
+  if (typeof input.workTime !== 'string' || input.workTime.length !== 5 || !isValidTime(input.workTime)) errors.workTime = 'Gunakan waktu HH:mm, misalnya 09:00.'
   if (!errors.startDate && !errors.endDate && input.endDate && input.endDate < input.startDate) errors.endDate = 'Tanggal akhir tidak boleh sebelum tanggal mulai.'
   if (Object.keys(errors).length) throw new AppError(400, 'VALIDATION_ERROR', Object.values(errors)[0], errors)
 }
 
-export function assertFuturePlanDates(input: Partial<PlanScheduleInput>): void {
+export function assertFuturePlanDates(input: Partial<PlanScheduleInput>, today = todayUtc()): void {
   // Sama dengan tanggal acuan UTC pada booking-validation.service.ts.
-  const today = new Date().toISOString().slice(0, 10)
   const errors: Record<string, string> = {}
   if (input.startDate && input.startDate < today) errors.startDate = 'Tanggal jadwal baru tidak boleh di masa lalu.'
   if (input.endDate && input.endDate < today) errors.endDate = 'Tanggal akhir baru tidak boleh di masa lalu.'
   if (Object.keys(errors).length) throw new AppError(400, 'PLAN_DATE_IN_PAST', Object.values(errors)[0], errors)
+}
+
+export function assertPlanEditable(status: PlanStatus): void {
+  if (status !== 'active') throw new AppError(409, 'PLAN_LOCKED', 'Hanya rencana aktif yang dapat diubah.', { status: 'Rencana ini tidak lagi aktif.' })
+}
+
+export function assertPlanCancellable(status: PlanStatus): void {
+  if (status !== 'active' && status !== 'cancelled') {
+    throw new AppError(409, 'PLAN_LOCKED', 'Rencana selesai tidak dapat dibatalkan.', { status: 'Rencana sudah selesai.' })
+  }
+}
+
+/** Validate exactly the merged value that will be saved, including explicit nulls. */
+export function validatePlanUpdate(
+  current: PlanScheduleInput,
+  input: Partial<PlanScheduleInput>,
+  today = todayUtc(),
+): PlanScheduleInput {
+  const schedule = { ...current, ...input }
+  validatePlanSchedule(schedule)
+  // Historical anchor can stay unchanged. A replacement anchor must be future.
+  // The final end date must still allow future service, even when omitted.
+  assertFuturePlanDates({
+    ...(schedule.startDate !== current.startDate ? { startDate: schedule.startDate } : {}),
+    endDate: schedule.endDate,
+  }, today)
+  return schedule
 }
 
 export function parseCreatePlan(value: unknown): CreatePlanInput {
