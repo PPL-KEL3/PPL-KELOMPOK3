@@ -497,7 +497,8 @@ export async function createReview(
     if (insertErr?.code === '23505') {
       throw new AppError(409, 'REVIEW_ALREADY_EXISTS', 'Transaksi booking ini sudah pernah diberi ulasan.')
     }
-    throw new AppError(500, 'DATABASE_ERROR', 'Gagal menyimpan ulasan.')
+    console.error('Gagal insert ulasan:', insertErr)
+    throw new AppError(500, 'DATABASE_ERROR', `Gagal menyimpan ulasan: ${insertErr?.message || 'unknown'}`)
   }
 
   return mapReviewRowToDto(created)

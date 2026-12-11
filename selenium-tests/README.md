@@ -17,6 +17,8 @@ jadi hasilnya bisa langsung dipindah ke kolom Status.
 | `test_tpr10_service_areas.py` | TPR-10 Wilayah Layanan | Fattan | Provider Management | 20 |
 | `test_tpr13_booking.py` | TPR-13 Pemesanan Jasa | Arsya | Booking & Service Requests | 17 |
 | `test_tpr14_booking_requirements.py` | TPR-14 Kebutuhan Booking | Arsya | Booking & Service Requests | 10 |
+| `test_tpr18_favorites.py` | TPR-18 Favorit Saya | Rendy | Provider Offers & Trust | 11 |
+| `test_tpr19_reviews.py` | TPR-19 Ulasan Saya | Rendy | Provider Offers & Trust | 11 |
 | `test_tpr21_qris_payment.py` | TPR-21 Pembayaran QRIS | Geraldo | Payment & Transaction | 13 |
 | `test_tpr22_payment_verification.py` | TPR-22 Verifikasi Pembayaran | Geraldo | Payment & Transaction | 6 |
 
@@ -77,6 +79,8 @@ akun yang dipakai. Jangan pakai akun pribadi atau akun teman.
 | `test_tpr10_service_areas.py` | `E2E_PROVIDER_A`, `E2E_PROVIDER_NEW` |
 | `test_tpr13_booking.py` | `E2E_PROVIDER_A`, `E2E_CUSTOMER_A`, `E2E_CUSTOMER_B` |
 | `test_tpr14_booking_requirements.py` | `E2E_PROVIDER_A`, `E2E_CUSTOMER_A` |
+| `test_tpr18_favorites.py` | `E2E_PROVIDER_A`, `E2E_CUSTOMER_A` |
+| `test_tpr19_reviews.py` | `E2E_PROVIDER_A`, `E2E_CUSTOMER_A` |
 | `test_tpr21_qris_payment.py` | `E2E_PROVIDER_A`, `E2E_CUSTOMER_A`, `E2E_CUSTOMER_B`, `E2E_ADMIN` (+ opsional `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`) |
 | `test_tpr22_payment_verification.py` | `E2E_ADMIN`, `E2E_CUSTOMER_A`, `E2E_PROVIDER_A` |
 
