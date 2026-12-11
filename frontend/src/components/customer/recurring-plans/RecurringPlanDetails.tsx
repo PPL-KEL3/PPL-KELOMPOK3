@@ -12,7 +12,7 @@ export function RecurringPlanDetails({ plan }: { plan: RecurringPlan }) {
   return <>
     <dl className="booking-detail-list">{rows.map(([label, value]) => <div key={label}><dt>{label}</dt><dd>{value}</dd></div>)}</dl>
     <h3>Jadwal mendatang</h3>
-    {plan.upcoming?.length ? <ul>{plan.upcoming.map((item) => <li key={`${item.date}-${item.time}`}>{formatBookingDate(item.date)} · {item.time}</li>)}</ul> : <p className="booking-helper">Jadwal mendatang belum tersedia. Tidak ada booking otomatis dalam pratinjau ini.</p>}
+    {plan.upcoming?.length ? <ul>{plan.upcoming.map((item) => <li key={`${item.date}-${item.time}`}>{formatBookingDate(item.date)} · {item.time}</li>)}</ul> : <p className="booking-helper">Jadwal mendatang belum tersedia. Rencana ini belum menghasilkan booking otomatis.</p>}
     <p className="booking-helper">Status rencana terpisah dari status booking. Rencana aktif tidak berarti booking sudah dikonfirmasi.</p>
   </>
 }

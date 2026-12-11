@@ -1,4 +1,4 @@
-/** Kontrak frontend sementara TPR-81; bukan nama kolom/enum database. */
+/** Kontrak API TPR-82 (DTO camelCase; database memakai snake_case). */
 export const PLAN_FREQUENCIES = {
   weekly: 'Setiap minggu',
   fortnightly: 'Setiap dua minggu',
@@ -25,11 +25,15 @@ export interface CreatePlanInput extends PlanSchedule {
 
 export interface RecurringPlan extends CreatePlanInput {
   id: string
+  customerId: string
   providerId: string
   serviceName: string
   providerName: string
   packageName: string | null
   status: keyof typeof PLAN_STATUSES
+  version: number
+  createdAt: string
+  updatedAt: string
   /** Hanya diisi adapter backend; UI tidak menghitung recurrence. */
   upcoming?: Array<{ date: string; time: string }>
 }

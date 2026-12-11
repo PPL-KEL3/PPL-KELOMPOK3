@@ -1,5 +1,10 @@
 # TPR-81 — Halaman dan form rencana berulang
 
+> Pembaruan TPR-82: halaman kini memakai API nyata; adapter memori dan label
+> pratinjau sudah diganti. Migration baru harus diterapkan sebelum digunakan.
+> Kontrak dan batasan terbaru ada di `docs/TPR-82-recurring-plan-api.md`.
+> Uraian di bawah mempertahankan catatan hasil pengerjaan TPR-81 sebelumnya.
+
 ## Inspeksi aktual
 
 - Branch `Arsya_branch`; working tree awal bersih; tidak ada `AGENTS.md` saat

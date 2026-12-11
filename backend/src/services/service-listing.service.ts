@@ -245,6 +245,14 @@ export function mapServiceListingDatabaseError(
   if (code === '23503' && action === 'delete') {
     const context = `${error.details ?? ''} ${error.message ?? ''}`.toLowerCase()
 
+    if (context.includes('recurring_service_plans')) {
+      return new AppError(
+        409,
+        'SERVICE_HAS_RECURRING_PLANS',
+        'Jasa ini masih terhubung dengan rencana berulang, nonaktifkan saja.'
+      )
+    }
+
     if (context.includes('service_add_ons')) {
       return new AppError(
         409,

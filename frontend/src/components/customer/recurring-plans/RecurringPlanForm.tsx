@@ -74,7 +74,7 @@ export function RecurringPlanForm({ services, initial, onSubmit, onClose }: {
   return (
     <section className="booking-card" aria-labelledby="plan-form-title">
       <h2 id="plan-form-title">{initial ? 'Edit Rencana Berulang' : 'Tambah Rencana Berulang'}</h2>
-      <p className="booking-detail-note">Pratinjau frontend — tidak disimpan ke database.</p>
+      <p className="booking-detail-note">Pengaturan rencana akan disimpan. Penyimpanan ini belum membuat booking otomatis.</p>
       {initial && <p className="booking-helper">{PLAN_CHANGE_NOTICE}</p>}
       <form onSubmit={submit} className="plan-form">
         <fieldset disabled={busy}>
@@ -114,7 +114,7 @@ export function RecurringPlanForm({ services, initial, onSubmit, onClose }: {
         </fieldset>
         {error && <p className="booking-error" role="alert">{error}</p>}
         <div className="plan-actions">
-          <button type="submit" className="booking-submit plan-primary" disabled={busy || (!initial && (!services.length || packageState !== 'ready'))}>{busy ? 'Memproses...' : 'Simpan Pratinjau'}</button>
+          <button type="submit" className="booking-submit plan-primary" disabled={busy || (!initial && (!services.length || packageState !== 'ready'))}>{busy ? 'Memproses...' : 'Simpan Rencana'}</button>
           <button type="button" className="booking-secondary" disabled={busy} onClick={onClose}>Batal</button>
         </div>
       </form>
