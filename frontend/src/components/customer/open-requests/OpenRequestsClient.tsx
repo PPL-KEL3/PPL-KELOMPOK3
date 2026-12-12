@@ -91,13 +91,14 @@ function OpenRequestsWorkspace({ customerId, repository }: { customerId: string;
     if (mutationLock.current) throw new Error('Permintaan sebelumnya masih diproses.')
     if (view.mode !== 'create' && view.mode !== 'edit') throw new Error('Buka form permintaan sebelum menyimpan.')
     const selected = view.mode === 'edit' ? items.find((item) => item.id === view.item.id) : undefined
+    const expectedVersion = view.mode === 'edit' ? view.item.version : undefined
     if (view.mode === 'edit' && (!selected || !requestActions(selected).canEdit || conflict)) {
       throw new Error('Permintaan tidak lagi dapat diubah. Kembali dan muat ulang daftar.')
     }
     mutationLock.current = true
     setBusy(true)
     try {
-      const saved = selected ? await repository.update(selected.id, input) : await repository.create(input)
+      const saved = selected ? await repository.update(selected.id, input, expectedVersion) : await repository.create(input)
       confirmResult(saved, selected?.id)
       toast.success(selected ? 'Permintaan berhasil diperbarui.' : 'Permintaan berhasil disimpan.')
       void load()
@@ -124,7 +125,7 @@ function OpenRequestsWorkspace({ customerId, repository }: { customerId: string;
     setBusy(true)
     setActionError(null)
     try {
-      const saved = await repository.finish(selected.id)
+      const saved = await repository.finish(selected.id, view.item.version)
       confirmResult(saved, selected.id)
       setView({ mode: 'list' })
       toast.success(`Status permintaan diperbarui: ${saved.statusLabel}.`)

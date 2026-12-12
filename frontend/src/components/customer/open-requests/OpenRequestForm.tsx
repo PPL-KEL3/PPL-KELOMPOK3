@@ -70,13 +70,13 @@ export function OpenRequestForm({ initial, integrationNotice, blockedReason, onS
       <fieldset disabled={busy || Boolean(blockedReason)}>
         <legend className="request-sr-only">Informasi kebutuhan jasa</legend>
         <label htmlFor="request-requirements">Kebutuhan jasa *</label>
-        <p id="request-hint-requirements" className="booking-helper">Jelaskan pekerjaan dan hasil yang dibutuhkan. Jangan sertakan password atau data sensitif.</p>
+        <p id="request-hint-requirements" className="booking-helper">Jelaskan pekerjaan dan hasil yang dibutuhkan (maksimal 3000 karakter). Jangan sertakan password atau data sensitif.</p>
         <textarea id="request-requirements" name="requirements" rows={5} required {...field('requirements')}
           placeholder="Contoh: Membutuhkan perbaikan keran dapur yang bocor."
           value={draft.requirements} onChange={(e) => change('requirements', e.target.value)} />
         {feedback('requirements')}
         <label htmlFor="request-location">Lokasi / Area pengerjaan *</label>
-        <p id="request-hint-location" className="booking-helper">Isi area dan kota, misalnya Coblong, Bandung. Tidak perlu menulis alamat pribadi lengkap.</p>
+        <p id="request-hint-location" className="booking-helper">Isi area dan kota, misalnya Coblong, Bandung (maksimal 255 karakter). Tidak perlu menulis alamat pribadi lengkap.</p>
         <input id="request-location" name="location" type="text" required {...field('location')}
           placeholder="Contoh: Coblong, Bandung" value={draft.location} onChange={(e) => change('location', e.target.value)} />
         {feedback('location')}

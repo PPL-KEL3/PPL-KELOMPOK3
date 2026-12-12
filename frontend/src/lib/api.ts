@@ -27,7 +27,7 @@ import type {
 } from '@/types/provider-verification'
 import type { BookingRequirementsValue } from '@/types/booking-requirements'
 import type { CreatePlanInput, PlanSchedule, RecurringPlan, RecurringPlanRepository } from '@/types/recurring-plan'
-import type { OpenRequestRepository } from '@/types/open-request'
+import type { OpenRequestItem, OpenRequestRepository } from '@/types/open-request'
 import type {
   FavoriteItem,
   FavoriteItemType,
@@ -229,19 +229,26 @@ export const recurringPlanApi: RecurringPlanRepository & { get(id: string): Prom
   },
 }
 
-// TPR-86 has no route/schema in this branch. Keep the integration seam here
-// rather than sending to a guessed endpoint or saving fictitious records.
-const OPEN_REQUEST_PENDING = 'Permintaan terbuka belum terhubung ke layanan penyimpanan (menunggu TPR-86). Data belum disimpan atau dikirim kepada penyedia.'
-async function openRequestPending(): Promise<never> {
-  throw new ApiError(503, 'OPEN_REQUEST_INTEGRATION_PENDING', OPEN_REQUEST_PENDING)
-}
-
 export const openRequestApi: OpenRequestRepository = {
-  integrationNotice: OPEN_REQUEST_PENDING,
-  listMine: openRequestPending,
-  create: openRequestPending,
-  update: openRequestPending,
-  finish: openRequestPending,
+  async listMine() {
+    return (await request<{ requests: OpenRequestItem[] }>('/open-requests')).requests
+  },
+  async get(id) {
+    return (await request<{ request: OpenRequestItem }>(`/open-requests/${encodeURIComponent(id)}`)).request
+  },
+  async create(input) {
+    return (await request<{ request: OpenRequestItem }>('/open-requests', { method: 'POST', body: JSON.stringify(input) })).request
+  },
+  async update(id, input, version) {
+    return (await request<{ request: OpenRequestItem }>(`/open-requests/${encodeURIComponent(id)}`, {
+      method: 'PATCH', body: JSON.stringify({ ...input, version }),
+    })).request
+  },
+  async finish(id, version) {
+    return (await request<{ request: OpenRequestItem }>(`/open-requests/${encodeURIComponent(id)}/cancel`, {
+      method: 'POST', body: JSON.stringify({ version }),
+    })).request
+  },
 }
 
 export interface CategoryListResult {

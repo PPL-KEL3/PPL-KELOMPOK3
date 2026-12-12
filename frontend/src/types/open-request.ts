@@ -1,7 +1,4 @@
-/**
- * Frontend view model for TPR-85, NOT a verified TPR-86 wire/schema contract.
- * The eventual API adapter must map actual fields, statuses and permissions.
- */
+/** TPR-85/86 Customer DTO. Lifecycle and capability decisions come from backend. */
 export interface OpenRequestInput {
   requirements: string
   location: string
@@ -11,12 +8,15 @@ export interface OpenRequestInput {
 export interface OpenRequestItem extends OpenRequestInput {
   id: string
   customerId: string
-  status: string
+  status: 'open' | 'cancelled' | 'booked'
   statusLabel: string
   bookingId: string | null
+  version: number
+  createdAt: string
+  updatedAt: string
   actions: {
     canEdit: boolean
-    // One server-authorized operation; do not invent separate cancel/close APIs.
+    // The single finish operation maps to cancellation; records are retained.
     finish: { label: string; confirmation: string } | null
     reason?: string
   }
@@ -25,9 +25,10 @@ export interface OpenRequestItem extends OpenRequestInput {
 export interface OpenRequestRepository {
   integrationNotice?: string
   listMine(): Promise<OpenRequestItem[]>
+  get(id: string): Promise<OpenRequestItem>
   create(input: OpenRequestInput): Promise<OpenRequestItem>
-  update(id: string, input: OpenRequestInput): Promise<OpenRequestItem>
-  finish(id: string): Promise<OpenRequestItem>
+  update(id: string, input: OpenRequestInput, version?: number): Promise<OpenRequestItem>
+  finish(id: string, version?: number): Promise<OpenRequestItem>
 }
 
 export function requestActions(item: OpenRequestItem) {
@@ -42,7 +43,9 @@ export function requestActions(item: OpenRequestItem) {
 export function validateOpenRequest(input: { requirements: string; location: string; budget: string }) {
   const errors: Record<string, string> = {}
   if (!input.requirements.trim()) errors.requirements = 'Jelaskan kebutuhan jasa Anda.'
+  else if ([...input.requirements.trim()].length > 3000) errors.requirements = 'Kebutuhan jasa maksimal 3000 karakter.'
   if (!input.location.trim()) errors.location = 'Isi lokasi atau area pengerjaan.'
+  else if ([...input.location.trim()].length > 255) errors.location = 'Lokasi maksimal 255 karakter.'
   if (!input.budget.trim()) errors.budget = 'Isi anggaran dalam Rupiah.'
   else if (!Number.isSafeInteger(Number(input.budget)) || Number(input.budget) < 0) {
     errors.budget = 'Gunakan nominal Rupiah bulat, tidak negatif, dan dalam batas angka yang didukung.'
