@@ -10,7 +10,10 @@ import { createOpenRequestRouter } from '../routes/open-request.routes'
 import {
   createOpenRequestService, mapOpenRequestDatabaseError, type OpenRequestRow, type OpenRequestStore,
 } from '../services/open-request.service'
-import { parseCreateOpenRequest } from '../services/open-request-validation'
+import {
+  assertOpenRequestEditable, canEditOpenRequest, isRepeatedOpenRequestCancellation,
+  parseCreateOpenRequest, validateOpenRequestUpdate, type OpenRequestInput,
+} from '../services/open-request-validation'
 
 const CUSTOMER = '11111111-1111-4111-8111-111111111111'
 const OTHER = '22222222-2222-4222-8222-222222222222'
@@ -24,6 +27,7 @@ function fixture() {
   let fail = false
   let linkDuringWrite = false
   let changeDuringWrite = false
+  let cancelDuringWrite = false
   const store: OpenRequestStore = {
     async list(customerId) {
       return fail ? { data: null, error: { code: '42P01' } }
@@ -53,6 +57,10 @@ function fixture() {
         row.version += 1
       }
       if (row && changeDuringWrite) row.version += 1
+      if (row && cancelDuringWrite) {
+        row.status = 'cancelled'
+        row.version += 1
+      }
       if (!row || row.customer_id !== customerId || row.status !== 'open' || row.booking_id || row.version !== version) return ok(null)
       const updated = { ...row, ...payload, version: version + 1 }
       rows.set(id, updated)
@@ -105,6 +113,7 @@ function fixture() {
     fail: () => { fail = true },
     linkDuringWrite: () => { linkDuringWrite = true },
     changeDuringWrite: () => { changeDuringWrite = true },
+    cancelDuringWrite: () => { cancelDuringWrite = true },
   }
 }
 
@@ -323,4 +332,176 @@ test('TPR-86: database errors use safe HTTP/schema/lifecycle mappings', () => {
   assert.equal(mapOpenRequestDatabaseError({ code: '23514', message: 'OPEN_REQUEST_IDENTITY_IMMUTABLE' }).status, 400)
   assert.equal(mapOpenRequestDatabaseError({ code: '23503' }).status, 400)
   assert.equal(mapOpenRequestDatabaseError({ code: '23505' }).status, 409)
+})
+
+test('TPR-87: reject PostgreSQL-incompatible text with field errors before any insert/update', async () => {
+  const f = fixture()
+  const saved = (await f.request('POST', '', input)).data.request
+  const before = { ...f.rows.get(saved.id)! }
+  for (const field of ['requirements', 'location']) {
+    for (const value of ['teks\u0000akhir', '\uD800', '\uDC00', 'teks\uD800akhir', '\uDC00\uD800']) {
+      const created = await f.request('POST', '', { ...input, [field]: value })
+      assert.equal(created.status, 400)
+      assert.equal(created.error.code, 'VALIDATION_ERROR')
+      assert.ok(created.error.fields?.[field])
+      const updated = await f.request('PATCH', `/${saved.id}`, { [field]: value })
+      assert.equal(updated.status, 400)
+      assert.ok(updated.error.fields?.[field])
+      assert.deepEqual(f.rows.get(saved.id), before)
+    }
+  }
+  assert.equal(f.rows.size, 1)
+  assert.equal(f.writes.length, 1)
+})
+
+test('TPR-87: preserve valid Unicode, line breaks and replacement characters; normalize only outer whitespace', async () => {
+  const f = fixture()
+  const requirements = 'Perbaiki keran 😀\nJangan ganti unit.\nTeks \uFFFD tetap sah.'
+  const location = 'Coblong — Bandung'
+  const result = await f.request('POST', '', {
+    requirements: '\uFEFF\u00A0\t' + requirements + '\n\u3000',
+    location: '\u2000' + location + '\u202F', budget: 0,
+  })
+  assert.equal(result.status, 201)
+  assert.equal(result.data.request.requirements, requirements)
+  assert.equal(result.data.request.location, location)
+  assert.equal(result.data.request.budget, 0)
+  for (const field of ['requirements', 'location']) {
+    const empty = await f.request('POST', '', { ...input, [field]: '\uFEFF\u00A0\u2000\u2028\u3000' })
+    assert.equal(empty.status, 400)
+    assert.ok(empty.error.fields?.[field])
+  }
+  assert.equal(f.writes.length, 1)
+})
+
+test('TPR-87: partial update distinguishes omission, null, undefined, empty and whitespace at service boundary', async () => {
+  const f = fixture()
+  const saved = (await f.request('POST', '', input)).data.request
+  const changed = await f.service.update(saved.id, { location: '  Dago  ' }, CUSTOMER, 'token', 1)
+  assert.equal(changed.location, 'Dago')
+  assert.equal(changed.requirements, saved.requirements)
+  assert.equal(changed.budget, saved.budget)
+  const before = { ...f.rows.get(saved.id)! }
+  for (const field of ['requirements', 'location', 'budget']) {
+    for (const value of [null, undefined, '', '  ']) {
+      await assert.rejects(() => f.service.update(saved.id, { [field]: value } as Partial<OpenRequestInput>, CUSTOMER, 'token'),
+        (error: unknown) => error instanceof AppError && error.code === 'VALIDATION_ERROR' && Boolean(error.fields?.[field]))
+      assert.deepEqual(f.rows.get(saved.id), before)
+    }
+  }
+  await assert.rejects(() => f.service.update(saved.id, {}, CUSTOMER, 'token'), AppError)
+  assert.equal(f.writes.length, 2)
+})
+
+test('TPR-87: merged final state is validated, including invalid omitted stored fields', async () => {
+  const f = fixture()
+  const saved = (await f.request('POST', '', input)).data.request
+  // A corrupt/legacy fixture cannot be silently written back by a partial edit.
+  f.rows.get(saved.id)!.requirements = '\u0000'
+  const before = { ...f.rows.get(saved.id)! }
+  const result = await f.request('PATCH', `/${saved.id}`, { budget: 1 })
+  assert.equal(result.status, 400)
+  assert.ok(result.error.fields?.requirements)
+  assert.deepEqual(f.rows.get(saved.id), before)
+  assert.equal(f.writes.length, 1)
+})
+
+test('TPR-87: server-owned fields are rejected even for direct service callers', async () => {
+  const f = fixture()
+  const saved = (await f.request('POST', '', input)).data.request
+  const before = { ...f.rows.get(saved.id)! }
+  for (const field of ['customerId', 'customer_id', 'status', 'bookingId', 'booking_id', 'version']) {
+    await assert.rejects(() => f.service.create({ ...input, [field]: OTHER } as OpenRequestInput, CUSTOMER, 'token'),
+      (error: unknown) => error instanceof AppError && error.code === 'OPEN_REQUEST_FIELD_FORBIDDEN')
+    await assert.rejects(() => f.service.update(saved.id, { budget: 1, [field]: OTHER } as Partial<OpenRequestInput>, CUSTOMER, 'token'),
+      (error: unknown) => error instanceof AppError && error.code === 'OPEN_REQUEST_FIELD_FORBIDDEN')
+  }
+  assert.throws(() => validateOpenRequestUpdate(input, { unknown: true }), AppError)
+  assert.deepEqual(f.rows.get(saved.id), before)
+  assert.equal(f.writes.length, 1)
+})
+
+test('TPR-87: capabilities and write guards agree for every existing status/booking combination', async () => {
+  for (const status of ['open', 'cancelled', 'booked'] as const) {
+    for (const bookingId of [null, BOOKING]) {
+      const f = fixture()
+      const saved = (await f.request('POST', '', input)).data.request
+      const row = f.rows.get(saved.id)!
+      Object.assign(row, { status, booking_id: bookingId })
+      const before = { ...row }
+      const dto = (await f.request('GET', `/${saved.id}`)).data.request
+      const editable = status === 'open' && bookingId === null
+      assert.equal(canEditOpenRequest(status, bookingId), editable)
+      assert.equal(dto.actions.canEdit, editable)
+      assert.equal(Boolean(dto.actions.finish), editable)
+      assert.equal(isRepeatedOpenRequestCancellation(status, bookingId), status === 'cancelled' && bookingId === null)
+      if (editable) {
+        assert.doesNotThrow(() => assertOpenRequestEditable(status, bookingId))
+        continue
+      }
+      assert.throws(() => assertOpenRequestEditable(status, bookingId), AppError)
+      assert.equal((await f.request('PATCH', `/${saved.id}`, { budget: 1 })).error.code, 'OPEN_REQUEST_LOCKED')
+      const cancel = await f.request('POST', `/${saved.id}/cancel`, {})
+      assert.equal(cancel.status, status === 'cancelled' && bookingId === null ? 200 : 409)
+      if (status === 'booked' || bookingId) assert.ok(dto.actions.reason?.includes('booking'))
+      assert.deepEqual(f.rows.get(saved.id), before)
+      assert.equal(f.writes.length, 1)
+    }
+  }
+})
+
+test('TPR-87: cancellation committed between read/write blocks a later edit without changing contents', async () => {
+  const f = fixture()
+  const saved = (await f.request('POST', '', input)).data.request
+  f.cancelDuringWrite()
+  const result = await f.request('PATCH', `/${saved.id}`, { requirements: 'jangan tersimpan', budget: 1 })
+  assert.equal(result.status, 409)
+  assert.equal(result.error.code, 'OPEN_REQUEST_UPDATE_CONFLICT')
+  const row = f.rows.get(saved.id)!
+  assert.equal(row.requirements, saved.requirements)
+  assert.equal(row.budget, saved.budget)
+  assert.equal(row.status, 'cancelled')
+  assert.equal(row.booking_id, null)
+  assert.equal(f.writes.length, 1)
+})
+
+test('TPR-87: serialization/deadlock conflicts and encoding errors retain safe API format without writes', async () => {
+  for (const [code, http, errorCode] of [
+    ['40001', 409, 'OPEN_REQUEST_UPDATE_CONFLICT'], ['40P01', 409, 'OPEN_REQUEST_UPDATE_CONFLICT'],
+    ['22P05', 400, 'VALIDATION_ERROR'], ['22021', 400, 'VALIDATION_ERROR'], ['23502', 400, 'VALIDATION_ERROR'],
+  ] as const) {
+    const f = fixture()
+    const saved = (await f.request('POST', '', input)).data.request
+    const before = { ...f.rows.get(saved.id)! }
+    f.store.update = async () => ({ data: null, error: { code, message: 'private database payload' } })
+    for (const [method, suffix, body] of [
+      ['PATCH', '', { budget: 1 }], ['POST', '/cancel', {}],
+    ] as const) {
+      const result = await f.request(method, `/${saved.id}${suffix}`, body)
+      assert.equal(result.status, http)
+      assert.equal(result.success, false)
+      assert.equal(result.error.code, errorCode)
+      assert.ok(!JSON.stringify(result).includes('private database payload'))
+      assert.deepEqual(f.rows.get(saved.id), before)
+    }
+    assert.equal(f.writes.length, 1)
+  }
+})
+
+test('TPR-87: service validates version types, including repeated cancellation, without changing records', async () => {
+  const f = fixture()
+  const saved = (await f.request('POST', '', input)).data.request
+  for (const version of [null, '1', 0, -1, 1.5, Infinity, NaN]) {
+    await assert.rejects(() => f.service.update(saved.id, { budget: 1 }, CUSTOMER, 'token', version as number),
+      (error: unknown) => error instanceof AppError && error.status === 400 && Boolean(error.fields?.version))
+  }
+  const cancelled = await f.service.cancel(saved.id, CUSTOMER, 'token', 1)
+  const before = { ...f.rows.get(saved.id)! }
+  for (const version of [null, '1', 0]) {
+    await assert.rejects(() => f.service.cancel(saved.id, CUSTOMER, 'token', version as number),
+      (error: unknown) => error instanceof AppError && error.status === 400 && Boolean(error.fields?.version))
+    assert.deepEqual(f.rows.get(saved.id), before)
+  }
+  assert.deepEqual(await f.service.cancel(saved.id, CUSTOMER, 'token', 1), cancelled)
+  assert.equal(f.writes.length, 2)
 })
