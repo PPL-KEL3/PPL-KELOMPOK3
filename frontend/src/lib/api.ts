@@ -8,7 +8,16 @@ import type {
 import type { AddOnItem } from '@/types/addon'
 import type { PackageItem } from '@/types/package'
 import type { PortfolioContentType, PortfolioItem } from '@/types/portfolio'
-import type { ServiceItem, ServiceSearchFilters } from '@/types/service'
+import type {
+  PromotionDiscountType,
+  PromotionItem,
+  PublicPromotionItem,
+} from '@/types/promotion'
+import type {
+  ServiceItem,
+  ServiceSearchFilters,
+  ServiceSearchItem,
+} from '@/types/service'
 import type { SavedSearchItem } from '@/types/saved-search'
 import type { BookingDetailData, BookingDraft } from '@/types/booking'
 import type {
@@ -272,6 +281,15 @@ export interface ServiceListResult {
   total?: number
 }
 
+export interface ServiceSearchResult extends ServiceListResult {
+  services: ServiceSearchItem[]
+}
+
+interface ServiceSearchWireResult extends ServiceListResult {
+  // Older search responses may omit promotion.
+  services: Array<ServiceItem & { promotion?: ServiceSearchItem['promotion'] }>
+}
+
 export interface ServiceItemResult {
   service: ServiceItem
   message?: string
@@ -299,7 +317,9 @@ export const serviceApi = {
     return request<ServiceListResult>(`/services${query}`)
   },
 
-  search(filters: Partial<ServiceSearchFilters>) {
+  async search(
+    filters: Partial<ServiceSearchFilters>
+  ): Promise<ServiceSearchResult> {
     const params = new URLSearchParams()
     if (filters.q?.trim()) params.set('q', filters.q.trim())
     if (filters.categoryId?.trim()) {
@@ -312,7 +332,16 @@ export const serviceApi = {
       params.set('radiusKm', filters.radiusKm.trim())
     }
     const qs = params.toString()
-    return request<ServiceListResult>(`/services/search${qs ? `?${qs}` : ''}`)
+    const result = await request<ServiceSearchWireResult>(
+      `/services/search${qs ? `?${qs}` : ''}`
+    )
+    return {
+      ...result,
+      services: result.services.map((service) => ({
+        ...service,
+        promotion: service.promotion ?? null,
+      })),
+    }
   },
 
   listMine() {
@@ -681,6 +710,78 @@ export const addOnApi = {
   remove(id: string) {
     return request<AddOnDeleteApiResult>(
       `/add-ons/${encodeURIComponent(id)}`,
+      {
+        method: 'DELETE',
+      }
+    )
+  },
+}
+
+export interface PublicPromotionListResult {
+  promotions: PublicPromotionItem[]
+}
+
+export interface PromotionListResult {
+  promotions: PromotionItem[]
+}
+
+export interface PromotionItemResult {
+  promotion: PromotionItem
+  message: string
+}
+
+export interface PromotionDeleteApiResult extends PromotionItemResult {
+  deletedId: string
+}
+
+export interface PromotionMutationPayload {
+  serviceId: string
+  name: string
+  description?: string | null
+  discountType: PromotionDiscountType
+  discountValue: number
+  /** Inclusive calendar dates in WIB (YYYY-MM-DD). */
+  startDate: string
+  endDate: string
+  isActive?: boolean
+}
+
+export type PromotionUpdatePayload =
+  Partial<Omit<PromotionMutationPayload, 'serviceId'>> & { serviceId?: never }
+
+export const promotionApi = {
+  listByService(serviceId: string) {
+    return request<PublicPromotionListResult>(
+      `/services/${encodeURIComponent(serviceId)}/promotions`
+    )
+  },
+
+  listMine(serviceId: string) {
+    return request<PromotionListResult>(
+      `/promotions/mine?serviceId=${encodeURIComponent(serviceId)}`
+    )
+  },
+
+  create(input: PromotionMutationPayload) {
+    return request<PromotionItemResult>('/promotions', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  },
+
+  update(id: string, input: PromotionUpdatePayload) {
+    return request<PromotionItemResult>(
+      `/promotions/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      }
+    )
+  },
+
+  remove(id: string) {
+    return request<PromotionDeleteApiResult>(
+      `/promotions/${encodeURIComponent(id)}`,
       {
         method: 'DELETE',
       }

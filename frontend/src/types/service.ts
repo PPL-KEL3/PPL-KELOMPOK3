@@ -1,3 +1,5 @@
+import type { PromotionSummary } from './promotion'
+
 export interface ServiceAreaOption {
   id: string
   areaName: string
@@ -19,6 +21,10 @@ export interface ServiceItem {
   isActive: boolean
   createdAt?: string
   updatedAt?: string
+}
+
+export interface ServiceSearchItem extends ServiceItem {
+  promotion: PromotionSummary | null
 }
 
 export interface ServiceSearchFilters {
