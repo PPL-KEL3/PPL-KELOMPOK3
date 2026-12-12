@@ -27,6 +27,7 @@ import type {
 } from '@/types/provider-verification'
 import type { BookingRequirementsValue } from '@/types/booking-requirements'
 import type { CreatePlanInput, PlanSchedule, RecurringPlan, RecurringPlanRepository } from '@/types/recurring-plan'
+import type { OpenRequestRepository } from '@/types/open-request'
 import type {
   FavoriteItem,
   FavoriteItemType,
@@ -226,6 +227,21 @@ export const recurringPlanApi: RecurringPlanRepository & { get(id: string): Prom
   async cancel(id: string) {
     return (await request<{ plan: RecurringPlan }>(`/recurring-plans/${encodeURIComponent(id)}/cancel`, { method: 'POST' })).plan
   },
+}
+
+// TPR-86 has no route/schema in this branch. Keep the integration seam here
+// rather than sending to a guessed endpoint or saving fictitious records.
+const OPEN_REQUEST_PENDING = 'Permintaan terbuka belum terhubung ke layanan penyimpanan (menunggu TPR-86). Data belum disimpan atau dikirim kepada penyedia.'
+async function openRequestPending(): Promise<never> {
+  throw new ApiError(503, 'OPEN_REQUEST_INTEGRATION_PENDING', OPEN_REQUEST_PENDING)
+}
+
+export const openRequestApi: OpenRequestRepository = {
+  integrationNotice: OPEN_REQUEST_PENDING,
+  listMine: openRequestPending,
+  create: openRequestPending,
+  update: openRequestPending,
+  finish: openRequestPending,
 }
 
 export interface CategoryListResult {
