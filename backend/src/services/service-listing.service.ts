@@ -253,8 +253,8 @@ export function mapServiceListingDatabaseError(
 ): AppError {
   const code = error.code ?? ''
 
-  // TPR-5 & TPR-7: bedakan FK `on delete restrict` saat hapus jasa berdasarkan constraint/detail.
-  if (code === '23503' && action === 'delete') {
+  // Bedakan FK `on delete restrict` saat hapus jasa berdasarkan constraint/detail.
+  if ((code === '23503' || code === '23001') && action === 'delete') {
     const context = `${error.details ?? ''} ${error.message ?? ''}`.toLowerCase()
 
     if (context.includes('service_add_ons')) {
@@ -269,7 +269,7 @@ export function mapServiceListingDatabaseError(
       return new AppError(
         409,
         'SERVICE_HAS_PROMOTIONS',
-        'Jasa ini masih punya promosi, nonaktifkan saja.'
+        'Jasa ini memiliki riwayat promosi dan tidak bisa dihapus permanen. Nonaktifkan jasa ini saja.'
       )
     }
 

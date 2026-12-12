@@ -42,13 +42,20 @@ function parseChanges(body: Record<string, unknown>, creating: boolean): Promoti
     errors.serviceId = 'Promosi tidak bisa dipindahkan ke jasa lain.'
   }
   if (creating || has('name')) {
-    if (typeof body.name === 'string') changes.name = body.name.trim()
-    else errors.name = 'Nama promosi wajib diisi.'
+    const name = asString(body.name).trim()
+    if (!name) errors.name = 'Masukkan nama promosi.'
+    else if ([...name].length < 3 || [...name].length > 100) {
+      errors.name = 'Nama promosi harus 3–100 karakter.'
+    } else changes.name = name
   }
   if (creating || has('description')) {
     if (!has('description') || body.description === null) changes.description = null
-    else if (typeof body.description === 'string') changes.description = body.description.trim() || null
-    else errors.description = 'Deskripsi promosi harus berupa teks.'
+    else if (typeof body.description !== 'string') errors.description = 'Deskripsi promosi harus berupa teks.'
+    else {
+      const description = body.description.trim()
+      if ([...description].length > 500) errors.description = 'Deskripsi maksimal 500 karakter.'
+      else changes.description = description || null
+    }
   }
   if (creating || has('discountType')) {
     if (body.discountType === 'percentage' || body.discountType === 'fixed') {

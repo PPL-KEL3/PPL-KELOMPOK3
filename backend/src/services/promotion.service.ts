@@ -49,6 +49,9 @@ export interface PromotionStore {
   findService(id: string, accessToken: string): StoreResult<PromotionServiceRow>
   findByServiceId(serviceId: string, accessToken: string): StoreResult<PromotionRow[]>
   findById(id: string, accessToken: string): StoreResult<PromotionRow>
+  findOverlap(
+    serviceId: string, candidate: PromotionPeriod, now: Date, accessToken: string, excludedId?: string
+  ): StoreResult<{ id: string }>
   insert(input: CreatePromotionInput, accessToken: string): StoreResult<PromotionRow>
   updateById(
     id: string,
@@ -63,6 +66,10 @@ export const PUBLIC_PROMOTIONS_SELECT = `service_promotions (${PROMOTION_COLUMNS
 
 const WIB_OFFSET_MS = 7 * 60 * 60 * 1000
 const DAY_MS = 24 * 60 * 60 * 1000
+const MIN_PRICE = 1000
+type PromotionPeriod = Pick<PromotionRow, 'starts_at' | 'ends_at'>
+type PromotionDiscount = Pick<PromotionRow, 'discount_type' | 'discount_value'>
+
 const statusOrder: Record<PromotionStatus, number> = {
   active: 0,
   scheduled: 1,
@@ -89,11 +96,16 @@ export function getPromotionStatus(row: PromotionRow, now: Date = new Date()): P
   return 'active'
 }
 
-function getDiscountedPrice(row: PromotionRow, servicePrice: number): number | null {
+function getDiscountedPrice(row: PromotionDiscount, servicePrice: number): number | null {
+  const { discount_type: type, discount_value: value } = row
+  if (!Number.isSafeInteger(value)) return null
+  if (type === 'percentage' && (value < 1 || value > 90)) return null
+  if (type === 'fixed' && value < MIN_PRICE) return null
+
   const price = row.discount_type === 'percentage'
     ? Math.round(servicePrice * (100 - row.discount_value) / 100)
     : servicePrice - row.discount_value
-  return price >= 1000 ? price : null
+  return price >= MIN_PRICE ? price : null
 }
 
 function mapPromotionDetails(row: PromotionRow, servicePrice: number) {
@@ -179,6 +191,14 @@ const supabasePromotionStore: PromotionStore = {
       .select(PROMOTION_COLUMNS).eq('id', id).is('deleted_at', null).maybeSingle()
     return { data, error }
   },
+  async findOverlap(serviceId, candidate, now, accessToken, excludedId) {
+    let query = promotionClient(accessToken).from('service_promotions')
+      .select('id').eq('service_id', serviceId).eq('is_active', true).is('deleted_at', null)
+      .lt('starts_at', candidate.ends_at).gt('ends_at', candidate.starts_at).gt('ends_at', now.toISOString())
+    if (excludedId) query = query.neq('id', excludedId)
+    const { data, error } = await query.limit(1).maybeSingle()
+    return { data, error }
+  },
   async insert(input, accessToken) {
     const { data, error } = await promotionClient(accessToken).from('service_promotions')
       .insert(input).select(PROMOTION_COLUMNS).single()
@@ -210,9 +230,50 @@ function ownershipForbidden() {
   return new AppError(403, 'PROMOTION_OWNERSHIP_FORBIDDEN', 'Kamu hanya dapat mengelola promosi untuk jasa milikmu.')
 }
 
+function validationError(fields: Record<string, string>) {
+  return new AppError(400, 'VALIDATION_ERROR', Object.values(fields)[0], fields)
+}
+
+function overlapError() {
+  const message = 'Periode bertumpuk dengan promosi aktif atau terjadwal di jasa ini.'
+  return new AppError(409, 'PROMOTION_PERIOD_OVERLAP', message, { endDate: message })
+}
+
+function discountExceedsPriceError() {
+  const message = 'Harga setelah diskon harus minimal Rp1.000 berdasarkan harga jasa terkini.'
+  return new AppError(400, 'PROMOTION_DISCOUNT_EXCEEDS_PRICE', message, { discountValue: message })
+}
+
+function activeCannotDeleteError() {
+  return new AppError(409, 'PROMOTION_ACTIVE_CANNOT_DELETE', 'Nonaktifkan promosi aktif sebelum menghapusnya.')
+}
+
+const periodErrors = {
+  invalid: 'Tanggal berakhir tidak boleh sebelum tanggal mulai.',
+  start: 'Tanggal mulai paling awal adalah hari ini (WIB).',
+  end: 'Tanggal berakhir paling awal adalah hari ini (WIB).',
+  duration: 'Masa berlaku maksimal 365 hari kalender.',
+  reactivate: 'Perpanjang periode sebelum mengaktifkan promosi.',
+}
+
 function promotionDatabaseError(action: string, error: DatabaseErrorLike) {
   if (error.code === '42501') return ownershipForbidden()
   if (error.code === '23503') return serviceNotFound()
+  if (error.code === '23P01' && error.message === 'promotion_period_overlap') return overlapError()
+  if (error.code === 'P5501') return activeCannotDeleteError()
+  if (error.code === '40001' || error.code === '40P01') {
+    return new AppError(409, 'PROMOTION_WRITE_CONFLICT', 'Promosi sedang diperbarui. Silakan coba lagi.')
+  }
+  if (error.code === '23514') {
+    switch (error.message) {
+      case 'promotion_discount_exceeds_price': return discountExceedsPriceError()
+      case 'promotion_start_in_past': return validationError({ startDate: periodErrors.start })
+      case 'promotion_end_in_past': return validationError({ endDate: periodErrors.end })
+      case 'promotion_period_too_long': return validationError({ endDate: periodErrors.duration })
+      case 'promotion_period_invalid': return validationError({ endDate: periodErrors.invalid })
+      case 'promotion_reactivation_expired': return validationError({ endDate: periodErrors.reactivate })
+    }
+  }
   if (error.code === '23514' || error.code === '22003') {
     return new AppError(400, 'VALIDATION_ERROR', 'Data promosi tidak valid.')
   }
@@ -237,11 +298,49 @@ async function loadOwnedService(serviceId: string, providerId: string, accessTok
   return data
 }
 
-async function loadPromotionService(id: string, providerId: string, accessToken: string) {
-  const { data, error } = await activePromotionStore.findById(id, accessToken)
+async function loadOwnedPromotion(id: string, providerId: string, accessToken: string) {
+  const { data: promotion, error } = await activePromotionStore.findById(id, accessToken)
   if (error) throw promotionDatabaseError('find_promotion', error)
-  if (!data) throw promotionNotFound()
-  return loadOwnedService(data.service_id, providerId, accessToken)
+  if (!promotion) throw promotionNotFound()
+  const service = await loadOwnedService(promotion.service_id, providerId, accessToken)
+  return { promotion, service }
+}
+
+async function validatePromotionWrite(
+  candidate: CreatePromotionInput, servicePrice: number, now: Date, accessToken: string, previous?: PromotionRow
+) {
+  const start = Date.parse(candidate.starts_at)
+  const end = Date.parse(candidate.ends_at)
+  const today = Math.floor((now.getTime() + WIB_OFFSET_MS) / DAY_MS) * DAY_MS - WIB_OFFSET_MS
+  const hasSameStart = previous && start === Date.parse(previous.starts_at)
+  const hasSamePeriod = hasSameStart && end === Date.parse(previous.ends_at)
+  const errors: Record<string, string> = {}
+
+  if (start < today && !hasSameStart) errors.startDate = periodErrors.start
+  if (end <= start) errors.endDate = periodErrors.invalid
+  else if (end <= today) {
+    errors.endDate = previous && !previous.is_active && candidate.is_active && hasSamePeriod
+      ? periodErrors.reactivate
+      : periodErrors.end
+  } else if (end - start > 365 * DAY_MS) errors.endDate = periodErrors.duration
+
+  const { discount_type: type, discount_value: value } = candidate
+  if (!Number.isSafeInteger(value)) errors.discountValue = 'Nilai diskon harus berupa bilangan bulat.'
+  else if (type === 'percentage' && (value < 1 || value > 90)) {
+    errors.discountValue = 'Masukkan persentase bulat antara 1% dan 90%.'
+  } else if (type === 'fixed' && value < MIN_PRICE) {
+    errors.discountValue = 'Diskon nominal minimal Rp1.000.'
+  }
+
+  if (Object.keys(errors).length > 0) throw validationError(errors)
+  if (getDiscountedPrice(candidate, servicePrice) === null) throw discountExceedsPriceError()
+  if (!candidate.is_active) return
+
+  const { data, error } = await activePromotionStore.findOverlap(
+    candidate.service_id, candidate, now, accessToken, previous?.id
+  )
+  if (error) throw promotionDatabaseError('check_overlap', error)
+  if (data) throw overlapError()
 }
 
 export async function listPublicPromotions(serviceId: string, now: Date = new Date()) {
@@ -274,6 +373,7 @@ export async function createPromotion(
   input: CreatePromotionInput, providerId: string, accessToken: string, now: Date = new Date()
 ) {
   const service = await loadOwnedService(input.service_id, providerId, accessToken)
+  await validatePromotionWrite(input, service.price, now, accessToken)
   const serviceVisible = await isServiceVisible(service.id)
   const { data, error } = await activePromotionStore.insert(input, accessToken)
   if (error) throw promotionDatabaseError('create', error)
@@ -284,7 +384,11 @@ export async function createPromotion(
 export async function updatePromotion(
   id: string, input: PromotionChanges, providerId: string, accessToken: string, now: Date = new Date()
 ) {
-  const service = await loadPromotionService(id, providerId, accessToken)
+  const { promotion, service } = await loadOwnedPromotion(id, providerId, accessToken)
+  const disablingOnly = input.is_active === false && Object.keys(input).length === 1
+  if (!disablingOnly) {
+    await validatePromotionWrite({ ...promotion, ...input }, service.price, now, accessToken, promotion)
+  }
   const serviceVisible = await isServiceVisible(service.id)
   const { data, error } = await activePromotionStore.updateById(id, input, accessToken)
   if (error) throw promotionDatabaseError('update', error)
@@ -295,7 +399,8 @@ export async function updatePromotion(
 export async function deletePromotion(
   id: string, providerId: string, accessToken: string, now: Date = new Date()
 ) {
-  const service = await loadPromotionService(id, providerId, accessToken)
+  const { promotion, service } = await loadOwnedPromotion(id, providerId, accessToken)
+  if (getPromotionStatus(promotion, now) === 'active') throw activeCannotDeleteError()
   const { data, error } = await activePromotionStore.updateById(id, { deleted_at: now.toISOString() }, accessToken)
   if (error) throw promotionDatabaseError('delete', error)
   if (!data) throw promotionNotFound()
