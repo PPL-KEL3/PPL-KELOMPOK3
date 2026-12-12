@@ -6,7 +6,12 @@ import { INITIAL_MOCK_CATEGORIES } from '@/data/mock-categories'
 import { INITIAL_MOCK_SERVICES } from '@/data/mock-services'
 import { ApiError, categoryApi, serviceApi } from '@/lib/api'
 import type { Category } from '@/types/category'
-import type { ServiceItem, ServiceSearchFilters } from '@/types/service'
+import type { ServiceSearchFilters, ServiceSearchItem } from '@/types/service'
+
+const LOCAL_SEARCH_SERVICES: ServiceSearchItem[] = INITIAL_MOCK_SERVICES.map((service) => ({
+  ...service,
+  promotion: null,
+}))
 
 export const EMPTY_SERVICE_FILTERS: ServiceSearchFilters = {
   q: '',
@@ -21,9 +26,9 @@ const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
 
 function filterServicesLocally(
-  items: ServiceItem[],
+  items: ServiceSearchItem[],
   filters: ServiceSearchFilters
-): ServiceItem[] {
+): ServiceSearchItem[] {
   const keyword = filters.q.trim().toLowerCase()
   const normalizedLocation = filters.location.trim().toLowerCase()
   const maxRadius = filters.radiusKm ? Number(filters.radiusKm) : null
@@ -91,8 +96,8 @@ export function useServiceSearch() {
     radiusKm: searchParams.get('radiusKm') ?? '',
   }))
 
-  const [services, setServices] = useState<ServiceItem[]>(() =>
-    filterServicesLocally(INITIAL_MOCK_SERVICES, EMPTY_SERVICE_FILTERS)
+  const [services, setServices] = useState<ServiceSearchItem[]>(() =>
+    filterServicesLocally(LOCAL_SEARCH_SERVICES, EMPTY_SERVICE_FILTERS)
   )
   const [totalAvailable, setTotalAvailable] = useState<number>(
     () => INITIAL_MOCK_SERVICES.filter((item) => item.isActive).length
@@ -138,7 +143,7 @@ export function useServiceSearch() {
         !UUID_PATTERN.test(activeFilters.categoryId)
       ) {
         setDataSource('local')
-        setServices(filterServicesLocally(INITIAL_MOCK_SERVICES, activeFilters))
+        setServices(filterServicesLocally(LOCAL_SEARCH_SERVICES, activeFilters))
         setTotalAvailable(
           INITIAL_MOCK_SERVICES.filter((item) => item.isActive).length
         )
@@ -172,7 +177,7 @@ export function useServiceSearch() {
         setDataSource('api')
       } catch (err) {
         setDataSource('local')
-        setServices(filterServicesLocally(INITIAL_MOCK_SERVICES, activeFilters))
+        setServices(filterServicesLocally(LOCAL_SEARCH_SERVICES, activeFilters))
         setTotalAvailable(
           INITIAL_MOCK_SERVICES.filter((item) => item.isActive).length
         )
