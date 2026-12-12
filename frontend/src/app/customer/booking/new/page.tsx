@@ -5,7 +5,7 @@ import '../booking.css'
 
 export const metadata: Metadata = { title: 'Buat Pemesanan Jasa - LOKA' }
 
-export default async function NewBookingPage({ searchParams }: { searchParams: Promise<{ serviceId?: string }> }) {
-  const { serviceId } = await searchParams
-  return <RoleGate role="customer"><BookingFormClient serviceId={serviceId ?? ''} /></RoleGate>
+export default async function NewBookingPage({ searchParams }: { searchParams: Promise<{ serviceId?: string; recurringPlanId?: string }> }) {
+  const { serviceId, recurringPlanId } = await searchParams
+  return <RoleGate role="customer"><BookingFormClient serviceId={serviceId ?? ''} recurringPlanId={recurringPlanId} /></RoleGate>
 }

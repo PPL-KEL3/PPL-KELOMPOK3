@@ -18,6 +18,7 @@ const CUSTOMER_NAV_ITEMS: Array<{
 }> = [
   { label: 'Dashboard', href: '/customer/dashboard', icon: LayoutDashboardIcon, match: 'exact' },
   { label: 'Pesanan Saya', href: '/customer/dashboard#bookings', icon: CalendarIcon, match: 'exact' },
+  { label: 'Rencana Berulang', href: '/customer/recurring-plans', icon: CalendarIcon, match: 'prefix' },
   { label: 'Cari Jasa', href: '/customer/services', icon: BriefcaseIcon, match: 'prefix' },
   { label: 'Pencarian Tersimpan', href: '/customer/saved-searches', icon: BriefcaseIcon, match: 'prefix' },
   { label: 'Favorit Saya', href: '/customer/favorites', icon: HeartIcon, match: 'prefix' },
