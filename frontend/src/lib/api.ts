@@ -35,6 +35,7 @@ import type {
   VerificationUploadUrlResult,
 } from '@/types/provider-verification'
 import type { BookingRequirementsValue } from '@/types/booking-requirements'
+import type { CreatePlanInput, PlanSchedule, RecurringPlan, RecurringPlanRepository } from '@/types/recurring-plan'
 import type {
   FavoriteItem,
   FavoriteItemType,
@@ -215,6 +216,24 @@ export const authApi = {
       method: 'POST',
       body: JSON.stringify(input),
     })
+  },
+}
+
+export const recurringPlanApi: RecurringPlanRepository & { get(id: string): Promise<RecurringPlan> } = {
+  async list() {
+    return (await request<{ plans: RecurringPlan[] }>('/recurring-plans')).plans
+  },
+  async get(id: string) {
+    return (await request<{ plan: RecurringPlan }>(`/recurring-plans/${encodeURIComponent(id)}`)).plan
+  },
+  async create(input: CreatePlanInput) {
+    return (await request<{ plan: RecurringPlan }>('/recurring-plans', { method: 'POST', body: JSON.stringify(input) })).plan
+  },
+  async update(id: string, input: PlanSchedule) {
+    return (await request<{ plan: RecurringPlan }>(`/recurring-plans/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) })).plan
+  },
+  async cancel(id: string) {
+    return (await request<{ plan: RecurringPlan }>(`/recurring-plans/${encodeURIComponent(id)}/cancel`, { method: 'POST' })).plan
   },
 }
 
@@ -444,6 +463,7 @@ export const bookingApi = {
       method: 'POST',
       body: JSON.stringify({
         serviceId: input.serviceId,
+        recurringPlanId: input.recurringPlanId,
         packageId: input.packageId || null,
         workDate: input.workDate,
         workTime: input.workTime,
