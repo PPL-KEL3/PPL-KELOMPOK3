@@ -300,7 +300,7 @@ export function createServiceRouter(
   const handlePublicSearch = () =>
     asyncHandler(async (req, res) => {
       const filters = parseServiceSearchQuery(req.query)
-      const services = await listPublicServices(filters)
+      const services = await listPublicServices(filters, true)
       sendSuccess(res, {
         services,
         total: services.length,

@@ -10,6 +10,7 @@ import providerProfileRoutes from './routes/provider-profile.routes'
 import providerAvailabilityRoutes from './routes/provider-availability.routes'
 import packageRoutes from './routes/package.routes'
 import addonRoutes from './routes/addon.routes'
+import promotionRoutes from './routes/promotion.routes'
 import portfolioRoutes from './routes/portfolio.routes'
 import bookingRoutes from './routes/booking.routes'
 import paymentVerificationRoutes from './routes/payment-verification.routes'
@@ -44,6 +45,7 @@ app.use('/api', providerProfileRoutes)
 app.use('/api', providerAvailabilityRoutes)
 app.use('/api', packageRoutes)
 app.use('/api', addonRoutes)
+app.use('/api', promotionRoutes)
 app.use('/api', portfolioRoutes)
 app.use('/api', bookingRoutes)
 app.use('/api', paymentVerificationRoutes)

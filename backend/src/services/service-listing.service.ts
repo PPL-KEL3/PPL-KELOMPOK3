@@ -1,6 +1,12 @@
 import { createSupabaseClient, supabaseConfigured } from '../config/supabase'
 import { AppError } from '../lib/errors'
 import type { DatabaseErrorLike } from './category.service'
+import {
+  getPromotionSummary,
+  PUBLIC_PROMOTIONS_SELECT,
+  type PromotionRow,
+  type PromotionSummary,
+} from './promotion.service'
 
 export interface ServiceAreaOption {
   id: string
@@ -40,6 +46,10 @@ export interface ServiceListingDto {
   updatedAt: string
 }
 
+export interface PublicServiceListingDto extends ServiceListingDto {
+  promotion: PromotionSummary | null
+}
+
 export interface ServiceListingRow {
   id: string
   provider_id: string
@@ -55,6 +65,7 @@ export interface ServiceListingRow {
   is_active: boolean
   created_at: string
   updated_at: string
+  service_promotions?: PromotionRow[]
   categories?: { name?: string | null } | Array<{ name?: string | null }> | null
   profiles?:
     | { full_name?: string | null }
@@ -86,6 +97,7 @@ export interface ServiceListingStore {
   findPublic(filter?: {
     categoryId?: string
     providerId?: string
+    includePromotions?: boolean
   }): Promise<{
     data: ServiceListingRow[] | null
     error: DatabaseErrorLike | null
@@ -335,21 +347,32 @@ const supabaseServiceListingStore: ServiceListingStore = {
   async findPublic(filter) {
     ensureSupabaseConfigured()
     const client = createSupabaseClient()
-    let query = client
-      .from('services')
-      .select(SERVICE_SELECT_COLUMNS)
-      .eq('is_active', true)
-      .order('created_at', { ascending: false })
+    const findServices = (columns: string) => {
+      let query = client
+        .from('services')
+        .select(columns)
+        .eq('is_active', true)
+        .order('created_at', { ascending: false })
 
-    if (filter?.categoryId) {
-      query = query.eq('category_id', filter.categoryId)
+      if (filter?.categoryId) {
+        query = query.eq('category_id', filter.categoryId)
+      }
+
+      if (filter?.providerId) {
+        query = query.eq('provider_id', filter.providerId)
+      }
+
+      return query
     }
 
-    if (filter?.providerId) {
-      query = query.eq('provider_id', filter.providerId)
+    const columns = filter?.includePromotions
+      ? `${SERVICE_SELECT_COLUMNS}, ${PUBLIC_PROMOTIONS_SELECT}`
+      : SERVICE_SELECT_COLUMNS
+    let { data, error } = await findServices(columns)
+    // Keep search available while the promotion migration is pending.
+    if (filter?.includePromotions && error?.code === 'PGRST200' && error.message.includes('service_promotions')) {
+      ({ data, error } = await findServices(SERVICE_SELECT_COLUMNS))
     }
-
-    const { data, error } = await query
     return {
       data: (data as ServiceListingRow[] | null) ?? null,
       error,
@@ -584,11 +607,18 @@ function matchesServiceLocationAndRadius(
 }
 
 export async function listPublicServices(
-  filter?: ServiceSearchFilter
+  filter: ServiceSearchFilter | undefined,
+  includePromotions: true
+): Promise<PublicServiceListingDto[]>
+export async function listPublicServices(filter?: ServiceSearchFilter): Promise<ServiceListingDto[]>
+export async function listPublicServices(
+  filter?: ServiceSearchFilter,
+  includePromotions = false
 ): Promise<ServiceListingDto[]> {
   const { data, error } = await activeServiceListingStore.findPublic({
     categoryId: filter?.categoryId,
     providerId: filter?.providerId,
+    ...(includePromotions ? { includePromotions } : {}),
   })
 
   if (error) {
@@ -611,17 +641,21 @@ export async function listPublicServices(
     }
   }
 
+  const now = new Date()
   const enriched = rows.map((row) => {
     const loc = locationMap.get(row.provider_id)
-    if (!loc) return mapServiceListingRow(row)
-
-    return mapServiceListingRow({
+    const service = mapServiceListingRow(loc ? {
       ...row,
       business_name: row.business_name ?? loc.business_name,
       service_area: row.service_area ?? loc.service_area,
       service_areas:
         row.service_areas ?? normalizeServiceAreas(loc.service_areas),
-    })
+    } : row)
+    if (!includePromotions) return service
+    return {
+      ...service,
+      promotion: getPromotionSummary(row.service_promotions ?? [], service.price, now),
+    }
   })
 
   return enriched.filter(
