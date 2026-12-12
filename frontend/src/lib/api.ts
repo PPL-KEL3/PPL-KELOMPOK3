@@ -434,6 +434,7 @@ export const bookingApi = {
       method: 'POST',
       body: JSON.stringify({
         serviceId: input.serviceId,
+        recurringPlanId: input.recurringPlanId,
         packageId: input.packageId || null,
         workDate: input.workDate,
         workTime: input.workTime,

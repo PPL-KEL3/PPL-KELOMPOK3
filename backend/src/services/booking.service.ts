@@ -3,6 +3,8 @@ import { AppError } from '../lib/errors'
 import type { DatabaseErrorLike } from './category.service'
 import { assertPendingBookingStatus, validateBookingSchedule, type ProviderOperatingHours } from './booking-validation.service'
 import { assertBookingSlotAvailable } from './provider-availability.service'
+import { createRecurringPlanService } from './recurring-plan.service'
+import { assertBookingPlanMatches } from './booking-plan-validation'
 
 export const BOOKING_STATUSES = {
   PENDING_PROVIDER_CONFIRMATION: 'pending_provider_confirmation',
@@ -14,6 +16,7 @@ export type BookingStatus = (typeof BOOKING_STATUSES)[keyof typeof BOOKING_STATU
 
 export interface BookingDto {
   id: string
+  recurringPlanId?: string | null
   customerId: string
   providerId: string
   serviceId: string
@@ -33,6 +36,7 @@ export interface BookingDto {
 
 export interface CreateBookingInput {
   serviceId: string
+  recurringPlanId?: string | null
   packageId?: string | null
   workDate: string
   workTime: string
@@ -47,6 +51,7 @@ export interface UpdateBookingInput {
 
 interface BookingRow {
   id: string
+  recurring_plan_id?: string | null
   customer_id: string
   provider_id: string
   service_id: string
@@ -78,7 +83,7 @@ export interface BookingStore {
   update(id: string, input: Record<string, unknown>, accessToken: string, expectedStatus?: BookingStatus): Promise<{ data: BookingRow | null; error: DatabaseErrorLike | null }>
 }
 
-const BOOKING_COLUMNS = `id, customer_id, provider_id, service_id, package_id, work_date, work_time, price, status, cancellation_reason, created_at, updated_at, services!bookings_service_fkey(name), service_packages(name), customer:profiles!bookings_customer_id_fkey(full_name, email), provider:profiles!bookings_provider_id_fkey(full_name)`
+const BOOKING_COLUMNS = `id, recurring_plan_id, customer_id, provider_id, service_id, package_id, work_date, work_time, price, status, cancellation_reason, created_at, updated_at, services!bookings_service_fkey(name), service_packages(name), customer:profiles!bookings_customer_id_fkey(full_name, email), provider:profiles!bookings_provider_id_fkey(full_name)`
 
 function ensureConfigured() {
   if (!supabaseConfigured) throw new AppError(503, 'BOOKING_SERVICE_UNAVAILABLE', 'Layanan booking belum dikonfigurasi. Hubungi administrator LOKA.')
@@ -144,6 +149,7 @@ function mapDbError(action: string, error: DatabaseErrorLike): AppError {
   }
   if (code === '23514') {
     const text = `${error.message ?? ''} ${error.details ?? ''}`
+    if (text.includes('BOOKING_PLAN_')) return new AppError(409, 'BOOKING_PLAN_UNAVAILABLE', 'Rencana tidak tersedia atau tidak sesuai booking. Muat ulang rencana.')
     if (text.includes('PROVIDER_AVAILABILITY_CONFLICT')) {
       return new AppError(409, 'BOOKING_SLOT_UNAVAILABLE', 'Slot tersebut baru saja ditutup atau sudah dipesan. Silakan pilih waktu lain.', { workTime: 'Pilih slot yang masih tersedia.' })
     }
@@ -151,6 +157,7 @@ function mapDbError(action: string, error: DatabaseErrorLike): AppError {
   }
   if (code === '22P02') return new AppError(400, 'INVALID_BOOKING_ID', 'Format ID booking tidak valid.')
   if (code === '42501') return new AppError(403, 'BOOKING_OWNERSHIP_FORBIDDEN', 'Kamu tidak memiliki akses ke booking ini.')
+  if (code === '42703' || code === 'PGRST204') return new AppError(503, 'BOOKING_SCHEMA_UNAVAILABLE', 'Schema booking belum diperbarui. Jalankan migration recurring_plan_bookings.')
   if (code === '42P01' || code === 'PGRST205') return new AppError(503, 'BOOKING_TABLE_UNAVAILABLE', 'Tabel booking belum tersedia pada database.')
   console.error('[booking] Database error', { action, code: code || 'unknown' })
   return new AppError(502, 'BOOKING_SERVICE_ERROR', 'Layanan booking sedang bermasalah. Silakan coba lagi.')
@@ -169,6 +176,7 @@ function nestedName(value: unknown): string | null {
 
 function mapRow(row: BookingRow): BookingDto {
   return {
+    recurringPlanId: row.recurring_plan_id ?? null,
     id: row.id, customerId: row.customer_id, providerId: row.provider_id, serviceId: row.service_id,
     packageId: row.package_id, serviceName: nestedName(row.services) ?? 'Jasa LOKA', providerName: nestedName(row.provider) ?? 'Penyedia Jasa LOKA',
     customerName: nestedName(row.customer) ?? undefined, packageName: nestedName(row.service_packages), workDate: row.work_date, workTime: row.work_time,
@@ -188,6 +196,10 @@ export async function createBooking(input: CreateBookingInput, customerId: strin
   if (serviceResult.error) throw mapDbError('find_service', serviceResult.error)
   const service = serviceResult.data
   if (!service || !service.is_active) throw new AppError(404, 'SERVICE_NOT_FOUND', 'Jasa tidak ditemukan atau sudah tidak aktif.')
+  if (input.recurringPlanId) {
+    const plan = await createRecurringPlanService().get(input.recurringPlanId, customerId, accessToken)
+    assertBookingPlanMatches(plan, input, service.provider_id)
+  }
   const scheduleResult = await activeBookingStore.findProviderOperatingHours(service.provider_id, accessToken)
   if (scheduleResult.error) throw mapDbError('find_provider_schedule', scheduleResult.error)
   if (!scheduleResult.data) throw new AppError(409, 'PROVIDER_SCHEDULE_UNAVAILABLE', 'Jadwal operasional penyedia belum tersedia.')
@@ -203,7 +215,7 @@ export async function createBooking(input: CreateBookingInput, customerId: strin
     price = Number(pkg.price)
   }
 
-  const result = await activeBookingStore.insert({ customer_id: customerId, provider_id: service.provider_id, service_id: input.serviceId, package_id: input.packageId ?? null, work_date: input.workDate, work_time: input.workTime.trim(), idempotency_key: input.idempotencyKey ?? null, price, status: BOOKING_STATUSES.PENDING_PROVIDER_CONFIRMATION }, accessToken)
+  const result = await activeBookingStore.insert({ customer_id: customerId, recurring_plan_id: input.recurringPlanId ?? null, provider_id: service.provider_id, service_id: input.serviceId, package_id: input.packageId ?? null, work_date: input.workDate, work_time: input.workTime.trim(), idempotency_key: input.idempotencyKey ?? null, price, status: BOOKING_STATUSES.PENDING_PROVIDER_CONFIRMATION }, accessToken)
   if (result.error) throw mapDbError('create', result.error)
   if (!result.data) throw new AppError(502, 'BOOKING_CREATE_FAILED', 'Booking gagal disimpan. Silakan coba lagi.')
   return mapRow(result.data)

@@ -1,6 +1,7 @@
 'use client'
 
 import { useCallback, useEffect, useRef, useState } from 'react'
+import Link from 'next/link'
 import { CalendarIcon } from '@/components/ui/AuthIcons'
 import { PlusIcon } from '@/components/provider/services/ServiceIcons'
 import { useAuth } from '@/components/auth/AuthProvider'
@@ -83,6 +84,10 @@ function RecurringPlansWorkspace() {
     finally { mutationLock.current = false; setBusy(false) }
   }
 
+  // Keep the invoking card mounted behind native dialogs so focus can return
+  // to its button after Escape/Kembali instead of falling back to the page.
+  const showList = view.mode === 'list' || view.mode === 'detail' || view.mode === 'cancel'
+
   return <div className="plan-section">
     <p className="booking-detail-note">Rencana menyimpan pengaturan layanan rutin. Booking otomatis belum tersedia; booking yang sudah ada tidak diubah.</p>
     <div className="plan-actions">
@@ -108,11 +113,11 @@ function RecurringPlansWorkspace() {
             }
             toast.success('Rencana berulang berhasil disimpan.')
           }} />}
-        {view.mode === 'list' && (plans.length === 0 ? <section className="booking-card plan-empty">
+        {showList && (plans.length === 0 ? <section className="booking-card plan-empty">
           <CalendarIcon size={30} /><h2>Belum ada rencana jasa berulang.</h2>
           <p>Atur rencana layanan rutin dengan jasa yang tersedia.</p>
           <button type="button" className="booking-secondary" onClick={create}>Buat Rencana Pertama</button>
-        </section> : <div className="plan-list">{plans.map((plan) => <article className="booking-card" key={plan.id}>
+        </section> : <div className="plan-list">{plans.map((plan) => <article className="booking-card" key={plan.id} id={`plan-${plan.id}`}>
           <div className="plan-card-heading"><h2>{plan.serviceName}</h2><span className={`plan-badge plan-badge--${plan.status}`}>{PLAN_STATUSES[plan.status]}</span></div>
           <p>{plan.providerName} · {plan.packageName ?? 'Tanpa paket'}</p>
           <p>{PLAN_FREQUENCIES[plan.frequency]} · {plan.workTime}</p>
@@ -121,6 +126,7 @@ function RecurringPlansWorkspace() {
             <button type="button" className="booking-secondary" disabled={busy} onClick={() => void openDetail(plan)}>{busy ? 'Memuat...' : 'Lihat detail'}</button>
             {plan.status === 'active' && <>
               <button type="button" className="booking-secondary" disabled={busy} onClick={() => setView({ mode: 'edit', plan })}>Edit rencana</button>
+              <Link className="booking-secondary" href={`/customer/booking/new?serviceId=${plan.serviceId}&recurringPlanId=${plan.id}`}>Buat booking dari rencana</Link>
               <button type="button" className="booking-cancel" disabled={busy} onClick={() => setView({ mode: 'cancel', plan })}>Batalkan rencana</button>
             </>}
           </div>
