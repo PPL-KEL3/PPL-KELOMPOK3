@@ -18,6 +18,7 @@ import favoriteRoutes from './routes/favorite.routes'
 import reviewRoutes from './routes/review.routes'
 import savedSearchRoutes from './routes/saved-search.routes'
 import recurringPlanRoutes from './routes/recurring-plan.routes'
+import openRequestRoutes from './routes/open-request.routes'
 import { AppError } from './lib/errors'
 import { sendError } from './lib/http'
 
@@ -54,6 +55,7 @@ app.use('/api', favoriteRoutes)
 app.use('/api', reviewRoutes)
 app.use('/api', savedSearchRoutes)
 app.use('/api', recurringPlanRoutes)
+app.use('/api', openRequestRoutes)
 
 app.use('/api', (_req: Request, res: Response) => {
   sendError(res, 404, 'NOT_FOUND', 'Endpoint tidak ditemukan.')

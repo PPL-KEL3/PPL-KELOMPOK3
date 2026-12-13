@@ -36,6 +36,7 @@ import type {
 } from '@/types/provider-verification'
 import type { BookingRequirementsValue } from '@/types/booking-requirements'
 import type { CreatePlanInput, PlanSchedule, RecurringPlan, RecurringPlanRepository } from '@/types/recurring-plan'
+import type { OpenRequestItem, OpenRequestRepository } from '@/types/open-request'
 import type {
   FavoriteItem,
   FavoriteItemType,
@@ -234,6 +235,28 @@ export const recurringPlanApi: RecurringPlanRepository & { get(id: string): Prom
   },
   async cancel(id: string) {
     return (await request<{ plan: RecurringPlan }>(`/recurring-plans/${encodeURIComponent(id)}/cancel`, { method: 'POST' })).plan
+  },
+}
+
+export const openRequestApi: OpenRequestRepository = {
+  async listMine() {
+    return (await request<{ requests: OpenRequestItem[] }>('/open-requests')).requests
+  },
+  async get(id) {
+    return (await request<{ request: OpenRequestItem }>(`/open-requests/${encodeURIComponent(id)}`)).request
+  },
+  async create(input) {
+    return (await request<{ request: OpenRequestItem }>('/open-requests', { method: 'POST', body: JSON.stringify(input) })).request
+  },
+  async update(id, input, version) {
+    return (await request<{ request: OpenRequestItem }>(`/open-requests/${encodeURIComponent(id)}`, {
+      method: 'PATCH', body: JSON.stringify({ ...input, version }),
+    })).request
+  },
+  async finish(id, version) {
+    return (await request<{ request: OpenRequestItem }>(`/open-requests/${encodeURIComponent(id)}/cancel`, {
+      method: 'POST', body: JSON.stringify({ version }),
+    })).request
   },
 }
 
