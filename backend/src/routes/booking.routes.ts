@@ -74,14 +74,16 @@ function parseCreatePayload(input: Record<string, unknown>): CreateBookingInput 
   if (packageId !== null && !UUID_PATTERN.test(packageId)) errors.packageId = 'Format ID paket tidak valid.'
   const workDate = parseDate(input.workDate, true, errors) ?? ''
   const workTime = parseTime(input.workTime, true, errors) ?? ''
+  const recurringPlanId = input.recurringPlanId == null ? null : asString(input.recurringPlanId).trim()
+  if (recurringPlanId !== null && !UUID_PATTERN.test(recurringPlanId)) errors.recurringPlanId = 'Format ID rencana tidak valid.'
   if (Object.keys(errors).length) throw new AppError(400, 'VALIDATION_ERROR', Object.values(errors)[0], errors)
-  return { serviceId, packageId, workDate, workTime }
+  return { serviceId, packageId, workDate, workTime, recurringPlanId }
 }
 
 function parseUpdatePayload(input: Record<string, unknown>): UpdateBookingInput {
   const errors: Record<string, string> = {}
   const payload: UpdateBookingInput = {}
-  if (Object.prototype.hasOwnProperty.call(input, 'serviceId') || Object.prototype.hasOwnProperty.call(input, 'providerId') || Object.prototype.hasOwnProperty.call(input, 'customerId') || Object.prototype.hasOwnProperty.call(input, 'status')) {
+  if (Object.prototype.hasOwnProperty.call(input, 'recurringPlanId') || Object.prototype.hasOwnProperty.call(input, 'serviceId') || Object.prototype.hasOwnProperty.call(input, 'providerId') || Object.prototype.hasOwnProperty.call(input, 'customerId') || Object.prototype.hasOwnProperty.call(input, 'status')) {
     throw new AppError(400, 'BOOKING_FIELD_FORBIDDEN', 'Identitas dan status booking tidak dapat diubah melalui endpoint ini.')
   }
   if (Object.prototype.hasOwnProperty.call(input, 'packageId')) {

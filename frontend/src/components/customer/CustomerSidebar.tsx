@@ -1,6 +1,6 @@
 'use client'
 
-import { useState, type ComponentType, type SVGProps } from 'react'
+import { useEffect, useState, type ComponentType, type SVGProps } from 'react'
 import Link from 'next/link'
 import { usePathname, useRouter } from 'next/navigation'
 import { useAuth } from '@/components/auth/AuthProvider'
@@ -18,16 +18,19 @@ const CUSTOMER_NAV_ITEMS: Array<{
 }> = [
   { label: 'Dashboard', href: '/customer/dashboard', icon: LayoutDashboardIcon, match: 'exact' },
   { label: 'Pesanan Saya', href: '/customer/dashboard#bookings', icon: CalendarIcon, match: 'exact' },
+  { label: 'Rencana Berulang', href: '/customer/recurring-plans', icon: CalendarIcon, match: 'prefix' },
+  { label: 'Permintaan Terbuka', href: '/customer/open-requests', icon: BriefcaseIcon, match: 'prefix' },
   { label: 'Cari Jasa', href: '/customer/services', icon: BriefcaseIcon, match: 'prefix' },
   { label: 'Pencarian Tersimpan', href: '/customer/saved-searches', icon: BriefcaseIcon, match: 'prefix' },
   { label: 'Favorit Saya', href: '/customer/favorites', icon: HeartIcon, match: 'prefix' },
   { label: 'Ulasan Saya', href: '/customer/reviews', icon: StarIcon, match: 'prefix' },
 ]
 
-function isActive(pathname: string, href: string, match: 'exact' | 'prefix') {
-  if (href.includes('#')) return false
+function isActive(pathname: string, hash: string, href: string, match: 'exact' | 'prefix') {
   const cleanPath = pathname.length > 1 ? pathname.replace(/\/+$/, '') : pathname
-  const cleanHref = href.split('#')[0]
+  const [cleanHref, anchor] = href.split('#')
+  if (anchor) return cleanPath === cleanHref && hash === `#${anchor}`
+  if (cleanHref === '/customer/dashboard' && hash === '#bookings') return false
   if (match === 'exact') return cleanPath === cleanHref
   return cleanPath === cleanHref || cleanPath.startsWith(`${cleanHref}/`)
 }
@@ -47,6 +50,18 @@ export function CustomerSidebar({ onNavigate }: { onNavigate?: () => void }) {
   const router = useRouter()
   const toast = useToast()
   const [loggingOut, setLoggingOut] = useState(false)
+  const [hash, setHash] = useState('')
+
+  useEffect(() => {
+    const syncHash = () => setHash(window.location.hash)
+    syncHash()
+    window.addEventListener('hashchange', syncHash)
+    window.addEventListener('popstate', syncHash)
+    return () => {
+      window.removeEventListener('hashchange', syncHash)
+      window.removeEventListener('popstate', syncHash)
+    }
+  }, [pathname])
 
   async function handleLogout() {
     if (loggingOut) return
@@ -70,7 +85,7 @@ export function CustomerSidebar({ onNavigate }: { onNavigate?: () => void }) {
         <nav className="prov-nav" aria-label="Menu customer">
           <p className="prov-nav__section">Pelanggan</p>
           {CUSTOMER_NAV_ITEMS.map((item) => {
-            const active = isActive(pathname, item.href, item.match)
+            const active = isActive(pathname, hash, item.href, item.match)
             const Icon = item.icon
             return (
               <Link
@@ -78,6 +93,8 @@ export function CustomerSidebar({ onNavigate }: { onNavigate?: () => void }) {
                 href={item.href}
                 className={`prov-nav__item${active ? ' prov-nav__item--active' : ''}`}
                 aria-current={active ? 'page' : undefined}
+                // Next.js hash navigation can use pushState without hashchange.
+                onNavigate={() => setHash(new URL(item.href, window.location.href).hash)}
                 onClick={onNavigate}
               >
                 <Icon size={18} />

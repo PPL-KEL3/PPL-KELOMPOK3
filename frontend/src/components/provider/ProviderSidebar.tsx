@@ -17,6 +17,7 @@ import {
   PackageIcon,
   PackagePlusIcon,
   ShieldIcon,
+  TagIcon,
 } from '@/components/ui/AuthIcons'
 import { VERIFICATION_LABELS } from '@/lib/auth-types'
 
@@ -40,6 +41,7 @@ export const PROVIDER_NAV_ITEMS: NavItem[] = [
   { label: 'Verifikasi Akun', href: '/provider/verification', icon: ShieldIcon, match: 'prefix' },
   { label: 'Paket & Harga', href: '/provider/dashboard/packages', icon: PackageIcon, match: 'prefix' },
   { label: 'Layanan Tambahan', href: '/provider/dashboard/add-ons', icon: PackagePlusIcon, match: 'prefix' },
+  { label: 'Promosi', href: '/provider/dashboard/promotions', icon: TagIcon, match: 'prefix' },
   { label: 'Portofolio', href: '/provider/dashboard/portfolio', icon: ImageIcon, match: 'prefix' },
 ]
 
@@ -108,6 +110,7 @@ export function ProviderSidebar({ onNavigate }: ProviderSidebarProps) {
                 href={item.href}
                 className={`prov-nav__item${active ? ' prov-nav__item--active' : ''}`}
                 aria-current={active ? 'page' : undefined}
+                data-testid={item.href === '/provider/dashboard/promotions' ? 'prm-nav' : undefined}
                 onClick={onNavigate}
               >
                 <Icon size={18} />

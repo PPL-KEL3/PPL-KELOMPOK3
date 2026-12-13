@@ -29,6 +29,7 @@ jadi hasilnya bisa langsung dipindah ke kolom Status.
 | File | PBI | Pemilik | Sheet Excel | Jumlah TC |
 |---|---|---|---|---|
 | `test_tpr7_addons.py` | TPR-7 Layanan Tambahan (Add-on) | Naufal | Service Offering | 37 |
+| `test_tpr8_promotions.py` | TPR-8 Promosi Penyedia Jasa | Naufal | Service Offering (`A213:M281`) | 36 |
 
 **Jalankan hanya file PBI milikmu sendiri.**
 
@@ -84,6 +85,7 @@ akun yang dipakai. Jangan pakai akun pribadi atau akun teman.
 | `test_tpr5_packages.py` | `E2E_PROVIDER_A`, `E2E_PROVIDER_EMPTY` |
 | `test_tpr6_portfolio.py` | `E2E_PROVIDER_A`, `E2E_PROVIDER_EMPTY` |
 | `test_tpr7_addons.py` | `E2E_PROVIDER_A`, `E2E_PROVIDER_EMPTY` |
+| `test_tpr8_promotions.py` | `E2E_PROVIDER_A` (terverifikasi untuk kasus publik), `E2E_PROVIDER_EMPTY`, `E2E_CUSTOMER_A` |
 | `test_tpr9_provider_profile.py` | `E2E_PROVIDER_A`, `E2E_PROVIDER_NEW`, `E2E_CUSTOMER_A` |
 | `test_tpr10_service_areas.py` | `E2E_PROVIDER_A`, `E2E_PROVIDER_NEW` |
 | `test_tpr13_booking.py` | `E2E_PROVIDER_A`, `E2E_CUSTOMER_A`, `E2E_CUSTOMER_B` |
@@ -119,6 +121,24 @@ pytest test_tpr5_packages.py -v -k "TC.PKG.004.003"
 
 Chrome akan terbuka, mengetik, mengklik, lalu menutup sendiri untuk tiap tes. Jangan menyentuh
 mouse/keyboard di jendela Chrome itu selama tes berjalan.
+
+### TPR-8: run untuk rekaman
+
+Dari `selenium-tests/`, pastikan dev server terhubung ke lingkungan yang dipilih dan akun uji di `.env` dapat login.
+Skrip mengizinkan pembuatan data hanya jika `E2E_PROMOTIONS_WRITE=1`. Ia membersihkan promo dan
+Saved Search yang dibuat, lalu menonaktifkan jasa `[E2E]` yang masih menyimpan riwayat promo.
+
+```powershell
+$env:E2E_PROMOTIONS_WRITE = '1'
+$env:HEADLESS = '0'
+$env:E2E_WAIT_SECONDS = '30'
+.\.venv\Scripts\python.exe -m pytest test_tpr8_promotions.py -v
+```
+
+Output memakai ID `TC.PRM...` yang sama dengan Excel. Rekam aksi browser dan hasil terminal,
+lalu isi **Actual Result**, **Status**, dan **Evidance/Link Google Drive** per kasus yang dieksekusi.
+Kasus khusus API/DB dicatat di dokumen test case repo. Jika login gagal dengan
+`502 AUTH_SERVICE_ERROR`, perbaiki koneksi autentikasi backend sebelum memulai rekaman.
 
 ## 6. Membaca hasil dan mengisi Excel (aturan modul)
 
