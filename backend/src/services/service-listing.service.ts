@@ -241,9 +241,15 @@ export function mapServiceListingRow(row: ServiceListingRow): ServiceListingDto 
 }
 
 function logServiceDatabaseError(action: string, error: DatabaseErrorLike): void {
+  const transportCode = error.details?.match(
+    /\b(?:UND_ERR_[A-Z_]+|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|EPIPE|CERT_HAS_EXPIRED|UNABLE_TO_VERIFY_LEAF_SIGNATURE)\b/
+  )?.[0]
+
   console.error('[service-listing] Database error', {
     action,
-    code: error.code ?? 'unknown',
+    code: error.code || 'unknown',
+    ...(transportCode ? { transportCode } : {}),
+    ...(error.message?.includes('fetch failed') ? { transportError: 'fetch failed' } : {}),
   })
 }
 
@@ -444,7 +450,7 @@ const supabaseServiceListingStore: ServiceListingStore = {
   ) {
     ensureSupabaseConfigured()
     const client = createSupabaseClient(accessToken)
-    const { data, error } = await client
+    const insertService = () => client
       .from('services')
       .insert({
         provider_id: providerId,
@@ -457,9 +463,16 @@ const supabaseServiceListingStore: ServiceListingStore = {
       .select(SERVICE_SELECT_COLUMNS)
       .single()
 
+    let result = await insertService()
+    // A connect timeout happens before the insert is sent. Do not retry lost responses.
+    if (result.status === 0 && result.error?.details?.includes('(UND_ERR_CONNECT_TIMEOUT)')) {
+      console.warn('[service-listing] Retrying create after Supabase connect timeout')
+      result = await insertService()
+    }
+
     return {
-      data: (data as ServiceListingRow | null) ?? null,
-      error,
+      data: (result.data as ServiceListingRow | null) ?? null,
+      error: result.error,
     }
   },
 
