@@ -75,7 +75,7 @@ export function ToastProvider({ children }: { children: ReactNode }) {
       {children}
       <div className="toast-stack" aria-live="polite" aria-atomic="false">
         {toasts.map((toast) => (
-          <div className={`toast toast--${toast.tone}`} key={toast.id} role="status">
+          <div className={`toast toast--${toast.tone}`} key={toast.id} role="status" data-testid={`toast-${toast.tone}`}>
             <span className="toast__dot" aria-hidden="true" />
             <p>{toast.message}</p>
             <button

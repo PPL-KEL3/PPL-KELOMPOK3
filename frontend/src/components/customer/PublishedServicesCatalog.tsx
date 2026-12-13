@@ -3,6 +3,7 @@
 import { useState } from 'react'
 import Link from 'next/link'
 import { formatRupiah } from '@/data/mock-services'
+import { formatPromotionDiscount } from '@/lib/promotion-utils'
 import { useFavorites } from '@/hooks/useFavorites'
 import { useSavedSearches } from '@/hooks/useSavedSearches'
 import {
@@ -343,6 +344,13 @@ export function PublishedServicesCatalog() {
                   <MapPinIcon />
                   <span>{formatServiceLocationLabel(service)}</span>
                 </div>
+                {service.promotion && (
+                  <div className="svc-promotion">
+                    <span className="svc-promotion-badge" data-testid={`prm-search-badge-${service.id}`}>
+                      Hemat {formatPromotionDiscount(service.promotion)}
+                    </span>
+                  </div>
+                )}
                 <div className="catalog-service-footer">
                   <strong>Mulai {formatRupiah(service.price)}</strong>
                   <Link

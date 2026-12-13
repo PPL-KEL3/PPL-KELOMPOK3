@@ -143,6 +143,22 @@
   background: var(--sage-100);
 }
 
+.svc-promotion {
+  margin-top: 8px;
+}
+
+.svc-promotion-badge {
+  display: inline-flex;
+  align-self: flex-start;
+  width: fit-content;
+  padding: 4px 9px;
+  border-radius: 999px;
+  background: #f7e5b5;
+  color: #173b30;
+  font-size: 0.75rem;
+  font-weight: 800;
+}
+
 .svc-location-meta {
   display: inline-flex;
   align-items: center;
