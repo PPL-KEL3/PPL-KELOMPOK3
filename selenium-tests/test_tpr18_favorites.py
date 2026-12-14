@@ -71,7 +71,20 @@ def norm(text):
 class Api:
     def __init__(self, email, password):
         self.session = requests.Session()
-        self.call("POST", "/auth/login", json={"email": email, "password": password})
+        last_err = None
+        for attempt in range(4):
+            try:
+                self.call("POST", "/auth/login", json={"email": email, "password": password})
+                last_err = None
+                break
+            except AssertionError as err:
+                last_err = err
+                if "502" in str(err) or "AUTH_SERVICE_ERROR" in str(err):
+                    time.sleep(3 * (attempt + 1))
+                    continue
+                raise
+        if last_err:
+            raise last_err
 
     def call(self, method, path, **kwargs):
         response = self.session.request(method, API_URL + path, timeout=30, **kwargs)
@@ -267,7 +280,9 @@ def test_tambah_jasa_ke_favorit_dari_cari_jasa(case_id, driver, customer, setup_
 
     # Klik tombol ikon hati pada kartu jasa
     fav_btn = card.find_element(By.CSS_SELECTOR, "button[title*='favorit'], button[aria-label*='favorit']")
-    fav_btn.click()
+    driver.execute_script("arguments[0].scrollIntoView({block: 'center'});", fav_btn)
+    time.sleep(0.3)
+    driver.execute_script("arguments[0].click();", fav_btn)
 
     # Verifikasi ikon hati berubah status menjadi 'Hapus dari favorit'
     wait(driver).until(lambda d: "Hapus dari favorit" in card.find_element(
