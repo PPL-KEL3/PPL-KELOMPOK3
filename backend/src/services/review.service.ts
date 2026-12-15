@@ -5,6 +5,26 @@ export const MAX_REVIEW_EDITS = 3
 export const MIN_COMMENT_LENGTH = 10
 export const MAX_COMMENT_LENGTH = 1000
 
+export interface ReviewResponseDto {
+  id: string
+  reviewId: string
+  providerId: string
+  comment: string
+  isEdited: boolean
+  createdAt: string
+  updatedAt: string
+}
+
+export interface ReviewResponseRow {
+  id: string
+  review_id: string
+  provider_id: string
+  comment: string
+  is_edited: boolean
+  created_at: string
+  updated_at: string
+}
+
 export interface ReviewDto {
   id: string
   bookingId: string
@@ -17,6 +37,7 @@ export interface ReviewDto {
   comment: string
   editCount: number
   isEdited: boolean
+  response: ReviewResponseDto | null
   createdAt: string
   updatedAt: string
 }
@@ -47,6 +68,7 @@ export interface ReviewRow {
   updated_at: string
   customer?: { full_name?: string | null } | Array<{ full_name?: string | null }> | null
   services?: { name?: string | null } | Array<{ name?: string | null }> | null
+  response?: ReviewResponseRow | ReviewResponseRow[] | null
 }
 
 export interface BookingReferenceRow {
@@ -235,6 +257,18 @@ export function validateUpdateReviewInput(raw: unknown): UpdateReviewInput {
   }
 }
 
+export function mapReviewResponseRowToDto(row: ReviewResponseRow): ReviewResponseDto {
+  return {
+    id: row.id,
+    reviewId: row.review_id,
+    providerId: row.provider_id,
+    comment: row.comment,
+    isEdited: row.is_edited,
+    createdAt: row.created_at,
+    updatedAt: row.updated_at,
+  }
+}
+
 export function mapReviewRowToDto(row: ReviewRow): ReviewDto {
   let customerName = 'Pelanggan LOKA'
   if (Array.isArray(row.customer)) {
@@ -250,6 +284,13 @@ export function mapReviewRowToDto(row: ReviewRow): ReviewDto {
     serviceName = row.services.name
   }
 
+  let responseRow: ReviewResponseRow | null = null
+  if (Array.isArray(row.response)) {
+    responseRow = row.response[0] ?? null
+  } else if (row.response) {
+    responseRow = row.response
+  }
+
   return {
     id: row.id,
     bookingId: row.booking_id,
@@ -262,6 +303,7 @@ export function mapReviewRowToDto(row: ReviewRow): ReviewDto {
     comment: row.comment,
     editCount: row.edit_count,
     isEdited: row.is_edited,
+    response: responseRow ? mapReviewResponseRowToDto(responseRow) : null,
     createdAt: row.created_at,
     updatedAt: row.updated_at,
   }
@@ -309,6 +351,32 @@ const REVIEW_SELECT_COLUMNS = `
   services!reviews_service_id_fkey ( name )
 `
 
+async function attachResponsesToReviews(
+  rows: ReviewRow[],
+  accessToken?: string
+): Promise<ReviewRow[]> {
+  if (!supabaseConfigured || rows.length === 0) return rows
+  try {
+    const client = createSupabaseClient(accessToken)
+    const reviewIds = rows.map((r) => r.id)
+    const { data, error } = await client
+      .from('review_responses')
+      .select('id, review_id, provider_id, comment, is_edited, created_at, updated_at')
+      .in('review_id', reviewIds)
+
+    if (error || !data) return rows
+    const map = new Map(
+      (data as unknown as ReviewResponseRow[]).map((resp) => [resp.review_id, resp])
+    )
+    return rows.map((row) => ({
+      ...row,
+      response: map.get(row.id) ?? null,
+    }))
+  } catch {
+    return rows
+  }
+}
+
 export class SupabaseReviewStore implements ReviewStore {
   async findBookingById(bookingId: string, accessToken?: string) {
     if (!supabaseConfigured) return { data: null, error: null }
@@ -329,7 +397,9 @@ export class SupabaseReviewStore implements ReviewStore {
       .select(REVIEW_SELECT_COLUMNS)
       .eq('booking_id', bookingId)
       .maybeSingle()
-    return { data: (data as unknown as ReviewRow) ?? null, error }
+    if (error || !data) return { data: null, error }
+    const hydrated = await attachResponsesToReviews([data as unknown as ReviewRow], accessToken)
+    return { data: hydrated[0] ?? null, error: null }
   }
 
   async findReviewById(id: string, accessToken?: string) {
@@ -340,7 +410,9 @@ export class SupabaseReviewStore implements ReviewStore {
       .select(REVIEW_SELECT_COLUMNS)
       .eq('id', id)
       .maybeSingle()
-    return { data: (data as unknown as ReviewRow) ?? null, error }
+    if (error || !data) return { data: null, error }
+    const hydrated = await attachResponsesToReviews([data as unknown as ReviewRow], accessToken)
+    return { data: hydrated[0] ?? null, error: null }
   }
 
   async findByProvider(providerId: string, accessToken?: string) {
@@ -351,7 +423,9 @@ export class SupabaseReviewStore implements ReviewStore {
       .select(REVIEW_SELECT_COLUMNS)
       .eq('provider_id', providerId)
       .order('created_at', { ascending: false })
-    return { data: (data as unknown as ReviewRow[]) ?? null, error }
+    if (error || !data) return { data: null, error }
+    const hydrated = await attachResponsesToReviews(data as unknown as ReviewRow[], accessToken)
+    return { data: hydrated, error: null }
   }
 
   async findByCustomer(customerId: string, accessToken?: string) {
@@ -362,7 +436,9 @@ export class SupabaseReviewStore implements ReviewStore {
       .select(REVIEW_SELECT_COLUMNS)
       .eq('customer_id', customerId)
       .order('created_at', { ascending: false })
-    return { data: (data as unknown as ReviewRow[]) ?? null, error }
+    if (error || !data) return { data: null, error }
+    const hydrated = await attachResponsesToReviews(data as unknown as ReviewRow[], accessToken)
+    return { data: hydrated, error: null }
   }
 
   async insert(
@@ -497,7 +573,8 @@ export async function createReview(
     if (insertErr?.code === '23505') {
       throw new AppError(409, 'REVIEW_ALREADY_EXISTS', 'Transaksi booking ini sudah pernah diberi ulasan.')
     }
-    throw new AppError(500, 'DATABASE_ERROR', 'Gagal menyimpan ulasan.')
+    console.error('Gagal insert ulasan:', insertErr)
+    throw new AppError(500, 'DATABASE_ERROR', `Gagal menyimpan ulasan: ${insertErr?.message || 'unknown'}`)
   }
 
   return mapReviewRowToDto(created)

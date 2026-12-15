@@ -17,6 +17,7 @@ import {
   PackageIcon,
   PackagePlusIcon,
   ShieldIcon,
+  StarIcon,
   TagIcon,
 } from '@/components/ui/AuthIcons'
 import { VERIFICATION_LABELS } from '@/lib/auth-types'
@@ -43,6 +44,8 @@ export const PROVIDER_NAV_ITEMS: NavItem[] = [
   { label: 'Layanan Tambahan', href: '/provider/dashboard/add-ons', icon: PackagePlusIcon, match: 'prefix' },
   { label: 'Promosi', href: '/provider/dashboard/promotions', icon: TagIcon, match: 'prefix' },
   { label: 'Portofolio', href: '/provider/dashboard/portfolio', icon: ImageIcon, match: 'prefix' },
+  { label: 'Permintaan Terbuka', href: '/provider/dashboard/open-requests', icon: BriefcaseIcon, match: 'prefix' },
+  { label: 'Ulasan Pelanggan', href: '/provider/dashboard/reviews', icon: StarIcon, match: 'prefix' },
 ]
 
 function isActive(pathname: string, item: NavItem): boolean {
