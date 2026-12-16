@@ -15,6 +15,8 @@ jadi hasilnya bisa langsung dipindah ke kolom Status.
 | `test_tpr6_portfolio.py` | TPR-6 Portofolio | Naufal | Service Offering | 28 |
 | `test_tpr9_provider_profile.py` | TPR-9 Profil + WhatsApp | Fattan | Provider Management | 33 |
 | `test_tpr10_service_areas.py` | TPR-10 Wilayah Layanan | Fattan | Provider Management | 20 |
+| `test_tpr11_provider_verification.py` | TPR-11 Verifikasi Penyedia | Fattan | Provider Management | 19 |
+| `test_tpr12_schedule_availability.py` | TPR-12 Jadwal & Ketersediaan | Fattan | Provider Management | 13 |
 | `test_tpr13_booking.py` | TPR-13 Pemesanan Jasa | Arsya | Booking & Service Requests | 17 |
 | `test_tpr14_booking_requirements.py` | TPR-14 Kebutuhan Booking | Arsya | Booking & Service Requests | 10 |
 | `test_tpr21_qris_payment.py` | TPR-21 Pembayaran QRIS | Geraldo | Payment & Transaction | 13 |
@@ -75,6 +77,8 @@ akun yang dipakai. Jangan pakai akun pribadi atau akun teman.
 | `test_tpr6_portfolio.py` | `E2E_PROVIDER_A`, `E2E_PROVIDER_EMPTY` |
 | `test_tpr9_provider_profile.py` | `E2E_PROVIDER_A`, `E2E_PROVIDER_NEW`, `E2E_CUSTOMER_A` |
 | `test_tpr10_service_areas.py` | `E2E_PROVIDER_A`, `E2E_PROVIDER_NEW` |
+| `test_tpr11_provider_verification.py` | `E2E_ADMIN`, `E2E_CUSTOMER_A` (+ opsional `E2E_PROVIDER_VERIFY`) |
+| `test_tpr12_schedule_availability.py` | `E2E_PROVIDER_A`, `E2E_CUSTOMER_A` |
 | `test_tpr13_booking.py` | `E2E_PROVIDER_A`, `E2E_CUSTOMER_A`, `E2E_CUSTOMER_B` |
 | `test_tpr14_booking_requirements.py` | `E2E_PROVIDER_A`, `E2E_CUSTOMER_A` |
 | `test_tpr21_qris_payment.py` | `E2E_PROVIDER_A`, `E2E_CUSTOMER_A`, `E2E_CUSTOMER_B`, `E2E_ADMIN` (+ opsional `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`) |
@@ -85,6 +89,8 @@ Arti tiap akun:
 - `E2E_PROVIDER_B`: penyedia kedua.
 - `E2E_PROVIDER_EMPTY`: penyedia tanpa jasa dan tanpa portofolio.
 - `E2E_PROVIDER_NEW`: penyedia yang belum pernah mengisi profil.
+- `E2E_PROVIDER_VERIFY` (opsional, TPR-11): penyedia yang sudah punya profil dan belum terverifikasi.
+  Kalau kosong, file tes TPR-11 membuat akun penyedia baru lewat API.
 - `E2E_CUSTOMER_A`, `E2E_CUSTOMER_B`: customer.
 - `E2E_ADMIN`: admin.
 
@@ -129,6 +135,8 @@ mouse/keyboard di jendela Chrome itu selama tes berjalan.
 | TPR-2 | `TC.SVC.001.003` kemungkinan **FAIL**: Daftar Jasa menampilkan jasa milik penyedia lain (`useServices.ts` mode API tidak memfilter per penyedia). Catat sebagai temuan. |
 | TPR-9 | `E2E_PROVIDER_NEW` **sekali pakai**: `TC.PRF.002.001` membuatkan profil untuk akun itu, dan profil tidak bisa dihapus lewat aplikasi. Untuk mengulang `TC.PRF.001.001` dan `TC.PRF.002.001`, pakai akun penyedia baru. |
 | TPR-10 | `TC.AREA.001.001` juga butuh `E2E_PROVIDER_NEW` yang belum punya profil. Jalankan TPR-10 sebelum TPR-9. |
+| TPR-11 | Akun penyedia verifikasi dibuat otomatis lewat API (atau pakai `E2E_PROVIDER_VERIFY`). Tes approve memakai akun sekali-pakai karena status `verified` tidak bisa dibalik lewat aplikasi. `TC-VER-01` hanya lulus sekali per akun karena butuh riwayat pengajuan kosong. |
+| TPR-12 | Jam operasional `E2E_PROVIDER_A` diubah sementara lalu dikembalikan. Booking konflik pada tanggal acak tidak bisa dibatalkan setelah diterima, jadi tetap tersimpan dengan awalan `[E2E]`. |
 | TPR-13, TPR-14, TPR-21 | Belum ada halaman penyedia untuk menerima booking, jadi status "Diterima Penyedia" disiapkan lewat API. Booking yang sudah diterima tidak bisa dibatalkan, jadi tetap tersimpan. |
 | TPR-21 | `TC.PAY.004.001`–`003` butuh `SUPABASE_URL` + `SUPABASE_SERVICE_ROLE_KEY` untuk mengubah masa berlaku sesi. Tanpa itu di-skip. Kunci ini sangat sensitif: jangan dibagikan dan jangan di-commit. |
 | TPR-22 | Halaman verifikasi belum tersambung ke API, jadi baru 6 TC (akses dan tampilan) yang bisa diuji lewat browser. |
