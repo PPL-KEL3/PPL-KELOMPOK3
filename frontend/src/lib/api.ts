@@ -5,9 +5,11 @@ import type {
   ProviderProfile,
   ServiceArea,
 } from '@/types/provider'
+import type { AddOnItem } from '@/types/addon'
 import type { PackageItem } from '@/types/package'
 import type { PortfolioContentType, PortfolioItem } from '@/types/portfolio'
 import type { ServiceItem, ServiceSearchFilters } from '@/types/service'
+import type { SavedSearchItem } from '@/types/saved-search'
 import type { BookingDetailData, BookingDraft } from '@/types/booking'
 import type {
   ProviderAvailabilityRange,
@@ -623,6 +625,69 @@ export const packageApi = {
   },
 }
 
+export interface AddOnListResult {
+  addOns: AddOnItem[]
+}
+
+export interface AddOnItemResult {
+  addOn: AddOnItem
+  message?: string
+}
+
+export interface AddOnDeleteApiResult {
+  addOn: AddOnItem
+  deletedId: string
+  message: string
+}
+
+export interface AddOnMutationPayload {
+  serviceId: string
+  name: string
+  description: string | null
+  price: number
+  isActive: boolean
+}
+
+export const addOnApi = {
+  listByService(serviceId: string) {
+    return request<AddOnListResult>(
+      `/services/${encodeURIComponent(serviceId)}/add-ons`
+    )
+  },
+
+  listMine(serviceId: string) {
+    return request<AddOnListResult>(
+      `/add-ons/mine?serviceId=${encodeURIComponent(serviceId)}`
+    )
+  },
+
+  create(input: AddOnMutationPayload) {
+    return request<AddOnItemResult>('/add-ons', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  },
+
+  update(id: string, input: Partial<Omit<AddOnMutationPayload, 'serviceId'>>) {
+    return request<AddOnItemResult>(
+      `/add-ons/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      }
+    )
+  },
+
+  remove(id: string) {
+    return request<AddOnDeleteApiResult>(
+      `/add-ons/${encodeURIComponent(id)}`,
+      {
+        method: 'DELETE',
+      }
+    )
+  },
+}
+
 export interface ProviderProfilePayload {
   businessName: string
   bio: string | null
@@ -1136,6 +1201,56 @@ export const reviewsApi = {
         method: 'DELETE',
       }
     )
+  },
+}
+
+export interface SavedSearchMutationPayload {
+  name: string
+  keyword: string
+  categoryId: string | null
+  location: string
+  radiusKm: number | null
+}
+
+export const savedSearchApi = {
+  list() {
+    return request<{ savedSearches: SavedSearchItem[] }>('/saved-searches')
+  },
+
+  getById(id: string) {
+    return request<{ savedSearch: SavedSearchItem }>(
+      `/saved-searches/${encodeURIComponent(id)}`
+    )
+  },
+
+  create(payload: SavedSearchMutationPayload) {
+    return request<{ savedSearch: SavedSearchItem; message: string }>(
+      '/saved-searches',
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    )
+  },
+
+  update(id: string, payload: Partial<SavedSearchMutationPayload>) {
+    return request<{ savedSearch: SavedSearchItem; message: string }>(
+      `/saved-searches/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    )
+  },
+
+  remove(id: string) {
+    return request<{
+      savedSearch: SavedSearchItem
+      deletedId: string
+      message: string
+    }>(`/saved-searches/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    })
   },
 }
 

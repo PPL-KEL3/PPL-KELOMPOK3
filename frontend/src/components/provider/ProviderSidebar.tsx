@@ -15,6 +15,7 @@ import {
   LayoutDashboardIcon,
   LogOutIcon,
   PackageIcon,
+  PackagePlusIcon,
   ShieldIcon,
 } from '@/components/ui/AuthIcons'
 import { VERIFICATION_LABELS } from '@/lib/auth-types'
@@ -38,6 +39,7 @@ export const PROVIDER_NAV_ITEMS: NavItem[] = [
   { label: 'Profil Penyedia', href: '/provider/profile', icon: IdCardIcon, match: 'prefix' },
   { label: 'Verifikasi Akun', href: '/provider/verification', icon: ShieldIcon, match: 'prefix' },
   { label: 'Paket & Harga', href: '/provider/dashboard/packages', icon: PackageIcon, match: 'prefix' },
+  { label: 'Layanan Tambahan', href: '/provider/dashboard/add-ons', icon: PackagePlusIcon, match: 'prefix' },
   { label: 'Portofolio', href: '/provider/dashboard/portfolio', icon: ImageIcon, match: 'prefix' },
 ]
 

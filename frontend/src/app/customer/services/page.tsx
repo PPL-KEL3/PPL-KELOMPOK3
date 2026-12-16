@@ -2,6 +2,7 @@ import { Suspense } from 'react'
 import type { Metadata } from 'next'
 import { DashboardShell } from '@/components/dashboard/DashboardShell'
 import { PublishedServicesCatalog } from '@/components/customer/PublishedServicesCatalog'
+import '../saved-searches/saved-searches.css'
 import './services-search.css'
 
 export const metadata: Metadata = {

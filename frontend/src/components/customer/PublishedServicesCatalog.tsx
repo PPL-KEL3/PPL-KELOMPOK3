@@ -1,12 +1,15 @@
 'use client'
 
+import { useState } from 'react'
 import Link from 'next/link'
 import { formatRupiah } from '@/data/mock-services'
 import { useFavorites } from '@/hooks/useFavorites'
+import { useSavedSearches } from '@/hooks/useSavedSearches'
 import {
   useServiceSearch,
   type ServiceSearchKey,
 } from '@/hooks/useServiceSearch'
+import { SavedSearchFormModal } from '@/components/customer/saved-searches/SavedSearchFormModal'
 import { HeartIcon } from '@/components/ui/AuthIcons'
 import type { ServiceItem } from '@/types/service'
 
@@ -68,6 +71,12 @@ export function PublishedServicesCatalog() {
 
   const { isFavorite, getFavoriteByTarget, addFavorite, removeFavorite } =
     useFavorites('service')
+  const {
+    mutating: savingSearch,
+    lastActionNotice: savedSearchNotice,
+    createSavedSearch,
+  } = useSavedSearches()
+  const [saveModalOpen, setSaveModalOpen] = useState(false)
 
   async function handleToggleFavorite(serviceId: string) {
     const existing = getFavoriteByTarget('service', serviceId)
@@ -222,6 +231,23 @@ export function PublishedServicesCatalog() {
           >
             Reset Semua Filter
           </button>
+          <button
+            type="button"
+            className="sav-primary-btn"
+            style={{ minHeight: '30px', fontSize: '11px', padding: '0 12px' }}
+            onClick={() => setSaveModalOpen(true)}
+          >
+            Simpan Pencarian Ini
+          </button>
+        </div>
+      )}
+
+      {savedSearchNotice && (
+        <div className="sav-notice" role="status" style={{ marginTop: '12px', marginBottom: 0 }}>
+          {savedSearchNotice}{' '}
+          <Link href="/customer/saved-searches" style={{ textDecoration: 'underline' }}>
+            Lihat Pencarian Tersimpan
+          </Link>
         </div>
       )}
 
@@ -337,6 +363,21 @@ export function PublishedServicesCatalog() {
           })}
         </div>
       )}
+
+      <SavedSearchFormModal
+        open={saveModalOpen}
+        mode="create"
+        initialCriteria={{
+          keyword: filters.q,
+          categoryId: filters.categoryId,
+          location: filters.location,
+          radiusKm: filters.radiusKm,
+        }}
+        categories={categories}
+        submitting={savingSearch}
+        onClose={() => setSaveModalOpen(false)}
+        onSubmit={createSavedSearch}
+      />
     </section>
   )
 }
