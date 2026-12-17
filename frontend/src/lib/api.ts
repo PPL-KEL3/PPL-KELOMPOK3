@@ -1,4 +1,10 @@
 import type { AuthUser } from './auth-types'
+import type {
+  CreateOfferPayload,
+  OpenRequestOfferItem,
+  ProviderOpenRequestItem,
+  UpdateOfferPayload,
+} from '@/types/open-request-offer'
 import type { Category } from '@/types/category'
 import type {
   OperatingHours,
@@ -45,6 +51,8 @@ import type {
 } from '@/types/favorite'
 import type {
   ReviewItem,
+  ReviewResponseItem,
+  ReviewResponsePayload,
   ProviderReviewStats,
   CreateReviewPayload,
   UpdateReviewPayload,
@@ -1346,6 +1354,41 @@ export const reviewsApi = {
       }
     )
   },
+
+  getMyProviderReviews() {
+    return request<{ reviews: ReviewItem[]; stats: ProviderReviewStats }>(
+      '/provider/reviews'
+    )
+  },
+
+  createResponse(reviewId: string, payload: ReviewResponsePayload) {
+    return request<{ response: ReviewResponseItem; message: string }>(
+      `/reviews/${encodeURIComponent(reviewId)}/response`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    )
+  },
+
+  updateResponse(reviewId: string, payload: ReviewResponsePayload) {
+    return request<{ response: ReviewResponseItem; message: string }>(
+      `/reviews/${encodeURIComponent(reviewId)}/response`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    )
+  },
+
+  deleteResponse(reviewId: string) {
+    return request<{ deletedId: string; reviewId: string; message: string }>(
+      `/reviews/${encodeURIComponent(reviewId)}/response`,
+      {
+        method: 'DELETE',
+      }
+    )
+  },
 }
 
 export interface SavedSearchMutationPayload {
@@ -1395,6 +1438,50 @@ export const savedSearchApi = {
     }>(`/saved-searches/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     })
+  },
+}
+
+export const openRequestOfferApi = {
+  listOpenRequests() {
+    return request<{ requests: ProviderOpenRequestItem[] }>('/provider/open-requests')
+  },
+
+  listMyOffers() {
+    return request<{ offers: OpenRequestOfferItem[] }>('/provider/offers')
+  },
+
+  createOffer(requestId: string, payload: CreateOfferPayload) {
+    return request<{ offer: OpenRequestOfferItem; message: string }>(
+      `/open-requests/${encodeURIComponent(requestId)}/offers`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    )
+  },
+
+  updateOffer(offerId: string, payload: UpdateOfferPayload) {
+    return request<{ offer: OpenRequestOfferItem; message: string }>(
+      `/offers/${encodeURIComponent(offerId)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) }
+    )
+  },
+
+  withdrawOffer(offerId: string) {
+    return request<{ offer: OpenRequestOfferItem; message: string }>(
+      `/offers/${encodeURIComponent(offerId)}/withdraw`,
+      { method: 'POST' }
+    )
+  },
+
+  listOffersForRequest(requestId: string) {
+    return request<{ offers: OpenRequestOfferItem[] }>(
+      `/open-requests/${encodeURIComponent(requestId)}/offers`
+    )
+  },
+
+  acceptOffer(offerId: string) {
+    return request<{ offer: OpenRequestOfferItem; message: string }>(
+      `/offers/${encodeURIComponent(offerId)}/accept`,
+      { method: 'POST' }
+    )
   },
 }
 

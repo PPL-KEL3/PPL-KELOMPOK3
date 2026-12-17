@@ -9,6 +9,7 @@ import { formatRupiah } from '@/data/mock-services'
 import { requestActions, type OpenRequestInput, type OpenRequestItem, type OpenRequestRepository } from '@/types/open-request'
 import { PlanDialog } from '../recurring-plans/PlanDialog'
 import { OpenRequestForm } from './OpenRequestForm'
+import { CustomerRequestOffersPanel } from './CustomerRequestOffersPanel'
 
 type View = { mode: 'list' | 'create' } | { mode: 'edit' | 'finish'; item: OpenRequestItem }
 
@@ -144,7 +145,7 @@ function OpenRequestsWorkspace({ customerId, repository }: { customerId: string;
       <strong>Layanan penyimpanan belum tersedia</strong>
       <p>{repository.integrationNotice} Anda dapat membuka dan mengisi form, tetapi belum dapat menyimpan permintaan.</p>
     </aside>}
-    <div className="request-actions">
+    <div className="request-actions" style={{ marginTop: '18px', marginBottom: '6px' }}>
       <button type="button" ref={createButton} className="booking-submit" disabled={busy || view.mode !== 'list'}
         onClick={() => open({ mode: 'create' })}>Buat Permintaan Terbuka</button>
       <button type="button" className="booking-secondary" disabled={busy || loadState === 'loading'} onClick={() => void load()}>Muat ulang</button>
@@ -180,12 +181,14 @@ function OpenRequestsWorkspace({ customerId, repository }: { customerId: string;
           </dl>
           {actions.reason && <p className="booking-helper">{actions.reason}</p>}
           {item.bookingId && <Link className="booking-secondary" href={`/customer/booking/${encodeURIComponent(item.bookingId)}`}>Lihat booking terkait</Link>}
-          <div className="request-actions">
+          <div className="request-actions" style={{ marginTop: '18px', marginBottom: '6px' }}>
             {actions.canEdit && <button type="button" className="booking-secondary" disabled={busy || view.mode === 'create' || view.mode === 'edit'}
               onClick={() => open({ mode: 'edit', item })}>Ubah permintaan</button>}
             {actions.finish && <button type="button" className="booking-cancel" disabled={busy || view.mode === 'create' || view.mode === 'edit'}
+              style={{ backgroundColor: '#dc2626', color: '#ffffff', border: '1px solid #dc2626' }}
               onClick={() => open({ mode: 'finish', item })}>{actions.finish.label}</button>}
           </div>
+          <CustomerRequestOffersPanel requestId={item.id} requestStatus={item.status} />
         </article>
       })}
     </div>
