@@ -19,7 +19,7 @@ Jalankan berurutan dengan akun uji khusus, bukan akun pribadi/shared concurrent.
 Config selenium-tests/.env existing: LOKA_BASE_URL, LOKA_API_URL,
 E2E_WAIT_SECONDS, HEADLESS, E2E_CUSTOMER_A_EMAIL/PASSWORD.
 Customer B untuk 017.002; 011.002 mencoba EMPTY, B, lalu A via UI tanpa menghapus
-histori. 013.003 BLOCKED karena UI/relevansi Provider belum tersedia. 016.*
+histori. 013.003 memakai E2E_PROVIDER_A (atau B) untuk UI TPR-17. 016.*
 mencari linked request existing di layar A. Bila tidak ada, persiapan opsional:
 E2E_OSR_PREPARE_LINKED=1 + SUPABASE_URL/SUPABASE_SERVICE_ROLE_KEY existing.
 Key hanya untuk persiapan server-side lokal, tidak diberikan kepada browser.
@@ -506,9 +506,75 @@ def test_card_information_and_reopen_persistence(ui, case_id):
 
 
 @tc(13, 3)
-@pytest.mark.skip(reason="BLOCKED AC-02 Provider: belum ada UI baca permintaan dan aturan relevansi Provider di branch ini.")
-def test_relevant_provider_visibility(case_id):
-    """TS.OSR.013: cannot substitute Customer persistence for Provider discovery."""
+def test_relevant_provider_visibility(ui, case_id, request):
+    """Verify actual cross-role visibility, not just Customer persistence.
+
+    TPR-17 currently exposes all open requests to Providers, without a
+    category/location filter. Do not invent matching rules in the test.
+    A separate browser keeps Customer ownership and cleanup intact.
+    """
+    provider = next((
+        (os.getenv(prefix + "_EMAIL"), os.getenv(prefix + "_PASSWORD"))
+        for prefix in ("E2E_PROVIDER_A", "E2E_PROVIDER_B")
+        if os.getenv(prefix + "_EMAIL") and os.getenv(prefix + "_PASSWORD")
+    ), None)
+    if not provider:
+        pytest.skip("BLOCKED AC-02: isi akun uji E2E_PROVIDER_A_EMAIL/PASSWORD atau E2E_PROVIDER_B_EMAIL/PASSWORD.")
+    driver = make_driver()
+    try:
+        expected = ui.create()
+        driver.get(BASE_URL + "/login")
+        wait = WebDriverWait(driver, WAIT, ignored_exceptions=(StaleElementReferenceException,))
+        email = wait.until(EC.visibility_of_element_located((By.CSS_SELECTOR, "input[type='email']")))
+        email.send_keys(provider[0])
+        driver.find_element(By.CSS_SELECTOR, "input[type='password']").send_keys(provider[1])
+        click(driver, "Masuk")
+        wait.until(lambda d: urlparse(d.current_url).path.startswith("/provider/"))
+        route = "/provider/dashboard/open-requests"
+        link = wait.until(EC.element_to_be_clickable((By.CSS_SELECTOR, f"a[href='{route}']")))
+        driver.execute_script("arguments[0].scrollIntoView({block:'center',behavior:'instant'});", link)
+        link.click()
+        wait.until(lambda d: urlparse(d.current_url).path == route)
+        wait.until(EC.text_to_be_present_in_element((By.TAG_NAME, "h1"), "Permintaan Jasa Terbuka"))
+
+        def matching_card(d):
+            errors = d.find_elements(By.XPATH, "//p[normalize-space()='Gagal Memuat Permintaan Terbuka']")
+            assert not errors, "UI Provider gagal memuat permintaan; periksa migration/layanan TPR-17."
+            cards = [c for c in d.find_elements(By.CSS_SELECTOR, "article[data-testid^='open-request-card-']")
+                     if any(norm(p.text) == norm(expected["requirements"])
+                            for p in c.find_elements(By.TAG_NAME, "p"))]
+            assert len(cards) <= 1, "Permintaan Customer tampil ganda pada Provider."
+            return cards[0] if cards else False
+
+        def assert_provider_card():
+            card = wait.until(matching_card, "Permintaan Customer baru tidak terlihat pada UI Provider.")
+            full_id = card.get_attribute("data-testid").removeprefix("open-request-card-")
+            assert expected["heading"] == "Permintaan #" + full_id[:8]
+            assert "Lokasi: " + expected["location"] in card.text
+            assert ui.money(expected["budget"]) in "".join(card.find_element(By.TAG_NAME, "h3").text.split())
+            assert any(norm(s.text) == "Terbuka" for s in card.find_elements(By.TAG_NAME, "span"))
+            button = card.find_element(By.CSS_SELECTOR, f"button[data-testid='create-offer-btn-{full_id}']")
+            assert button.is_displayed() and button.is_enabled()
+            assert norm(button.text) == "Ajukan Penawaran"
+
+        assert_provider_card()
+        driver.refresh()
+        assert_provider_card()
+        ui.refresh()
+        ui.assert_card(expected)
+    except Exception:
+        # The call report is not available yet inside the test; capture only a
+        # non-authentication screen, never the typed Provider credentials.
+        if urlparse(driver.current_url).path not in {"/login", "/register"}:
+            directory = pathlib.Path(os.getenv("E2E_ARTIFACT_DIR", str(
+                pathlib.Path(tempfile.gettempdir()) / "opencode" / "tpr88-artifacts")))
+            directory.mkdir(parents=True, exist_ok=True)
+            path = directory / f"{case_id}-provider-{uuid.uuid4().hex[:6]}.png"
+            driver.save_screenshot(str(path))
+            request.node.user_properties.append(("provider_screenshot", str(path)))
+        raise
+    finally:
+        driver.quit()
 
 
 @tc(14, 1, 2, 3, 4)
