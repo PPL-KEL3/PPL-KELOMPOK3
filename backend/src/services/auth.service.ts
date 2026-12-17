@@ -443,27 +443,3 @@ export async function resetPassword(input: ResetPasswordInput): Promise<void> {
     logSupabaseError('reset-password-signout', signOutError)
   }
 }
-
-export async function requestProviderVerification(
-  accessToken: string,
-  userId: string,
-  fallbackEmail: string
-): Promise<AuthProfile> {
-  ensureConfigured()
-
-  const client = createSupabaseClient(accessToken)
-  const { error } = await client.rpc('request_provider_verification')
-
-  if (error) {
-    console.error('[provider] Verification request failed', {
-      code: error.code ?? 'unknown',
-    })
-    throw new AppError(
-      503,
-      'VERIFICATION_UNAVAILABLE',
-      'Permintaan verifikasi belum dapat diproses. Silakan coba lagi nanti.'
-    )
-  }
-
-  return getProfileForUser(userId, accessToken, fallbackEmail)
-}

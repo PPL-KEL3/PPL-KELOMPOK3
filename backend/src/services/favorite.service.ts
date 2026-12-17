@@ -501,6 +501,42 @@ export function resetFavoriteStore(): void {
   activeStore = new SupabaseFavoriteStore()
 }
 
+async function hydrateMissingProviderTargets(dtos: FavoriteDto[]): Promise<FavoriteDto[]> {
+  const missing = dtos.filter(
+    (d) => d.itemType === 'provider' && d.providerId && d.target.title === 'Item Tidak Ditemukan'
+  )
+  if (missing.length === 0 || !supabaseConfigured) return dtos
+
+  try {
+    const client = createSupabaseClient()
+    const providerIds = Array.from(new Set(missing.map((m) => m.providerId as string)))
+    const { data: provProfiles } = await client
+      .from('provider_profiles')
+      .select('profile_id, business_name, bio, whatsapp_number, service_area')
+      .in('profile_id', providerIds)
+
+    if (provProfiles && provProfiles.length > 0) {
+      const map = new Map(provProfiles.map((p) => [p.profile_id, p]))
+      for (const dto of dtos) {
+        if (dto.itemType === 'provider' && dto.providerId && map.has(dto.providerId)) {
+          const p = map.get(dto.providerId)!
+          dto.target = {
+            title: p.business_name || 'Penyedia Jasa',
+            subtitle: p.business_name,
+            description: p.bio || null,
+            whatsappNumber: p.whatsapp_number || null,
+            serviceArea: p.service_area || null,
+            isActive: true,
+          }
+        }
+      }
+    }
+  } catch {
+    // Abaikan jika fallback hidrasi gagal
+  }
+  return dtos
+}
+
 /**
  * Service functions implementing TPR-94 CRUD operations
  */
@@ -513,7 +549,8 @@ export async function listFavorites(
   if (error) {
     throw new AppError(500, 'DATABASE_ERROR', 'Gagal memuat daftar favorit.')
   }
-  return (data || []).map(mapRowToDto)
+  const dtos = (data || []).map(mapRowToDto)
+  return hydrateMissingProviderTargets(dtos)
 }
 
 export async function getFavoriteById(
@@ -534,7 +571,9 @@ export async function getFavoriteById(
     throw new AppError(403, 'FAVORITE_FORBIDDEN', 'Anda tidak memiliki hak akses untuk item favorit ini.')
   }
 
-  return mapRowToDto(data)
+  const dto = mapRowToDto(data)
+  const hydrated = await hydrateMissingProviderTargets([dto])
+  return hydrated[0] || dto
 }
 
 export async function addFavorite(
@@ -562,7 +601,9 @@ export async function addFavorite(
     throw new AppError(500, 'DATABASE_ERROR', 'Gagal menyimpan item ke favorit.')
   }
 
-  return mapRowToDto(data)
+  const dto = mapRowToDto(data)
+  const hydrated = await hydrateMissingProviderTargets([dto])
+  return hydrated[0] || dto
 }
 
 export async function updateFavorite(

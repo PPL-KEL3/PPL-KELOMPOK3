@@ -5,6 +5,7 @@ import type { BookingRequirementPhoto } from '@/types/booking-requirements'
 
 export interface BookingDraft {
   serviceId: string
+  recurringPlanId?: string
   providerId: string
   packageId: string
   workDate: string
@@ -20,6 +21,7 @@ export interface BookingSummaryData extends BookingDraft {
 /** Bentuk data detail generik untuk dipetakan ke response TPR-74 nantinya. */
 export interface BookingDetailData {
   id: string
+  recurringPlanId?: string | null
   status: string
   customerId: string
   providerId: string

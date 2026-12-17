@@ -1,11 +1,13 @@
-# Selenium Tests LOKA (Sprint 1)
+# Selenium Tests LOKA
 
-Pengujian fungsional otomatis untuk PBI Sprint 1 dengan **Python + pytest + Selenium**,
+Pengujian fungsional otomatis untuk PBI Sprint 1 & Sprint 2 dengan **Python + pytest + Selenium**,
 mengikuti modul praktikum "Pengujian Fungsional dengan Selenium".
 
-Tiap file tes berisi semua test case satu PBI dari Excel `LOKA_Test_Case_Template_Per_Epic.xlsx`.
-**Nama tes di output pytest = Case ID di Excel**, contoh `test_harga_ditolak[TC.PKG.004.003] PASSED`,
+Tiap file tes berisi semua test case satu PBI dari Excel `LOKA_Test_Case_Template_Per_Epic.xlsx` (atau dokumen `docs/test-cases/`).
+**Nama tes di output pytest = Case ID**, contoh `test_harga_ditolak[TC.PKG.004.003] PASSED`,
 jadi hasilnya bisa langsung dipindah ke kolom Status.
+
+### Sprint 1
 
 | File | PBI | Pemilik | Sheet Excel | Jumlah TC |
 |---|---|---|---|---|
@@ -17,8 +19,17 @@ jadi hasilnya bisa langsung dipindah ke kolom Status.
 | `test_tpr10_service_areas.py` | TPR-10 Wilayah Layanan | Fattan | Provider Management | 20 |
 | `test_tpr13_booking.py` | TPR-13 Pemesanan Jasa | Arsya | Booking & Service Requests | 17 |
 | `test_tpr14_booking_requirements.py` | TPR-14 Kebutuhan Booking | Arsya | Booking & Service Requests | 10 |
+| `test_tpr18_favorites.py` | TPR-18 Favorit Saya | Rendy | Provider Offers & Trust | 11 |
+| `test_tpr19_reviews.py` | TPR-19 Ulasan Saya | Rendy | Provider Offers & Trust | 11 |
 | `test_tpr21_qris_payment.py` | TPR-21 Pembayaran QRIS | Geraldo | Payment & Transaction | 13 |
 | `test_tpr22_payment_verification.py` | TPR-22 Verifikasi Pembayaran | Geraldo | Payment & Transaction | 6 |
+
+### Sprint 2
+
+| File | PBI | Pemilik | Sheet Excel | Jumlah TC |
+|---|---|---|---|---|
+| `test_tpr7_addons.py` | TPR-7 Layanan Tambahan (Add-on) | Naufal | Service Offering | 37 |
+| `test_tpr8_promotions.py` | TPR-8 Promosi Penyedia Jasa | Naufal | Service Offering (`A213:M281`) | 36 |
 
 **Jalankan hanya file PBI milikmu sendiri.**
 
@@ -73,10 +84,14 @@ akun yang dipakai. Jangan pakai akun pribadi atau akun teman.
 | `test_tpr2_services.py` | `E2E_PROVIDER_A`, `E2E_PROVIDER_B`, `E2E_PROVIDER_EMPTY`, `E2E_CUSTOMER_A` |
 | `test_tpr5_packages.py` | `E2E_PROVIDER_A`, `E2E_PROVIDER_EMPTY` |
 | `test_tpr6_portfolio.py` | `E2E_PROVIDER_A`, `E2E_PROVIDER_EMPTY` |
+| `test_tpr7_addons.py` | `E2E_PROVIDER_A`, `E2E_PROVIDER_EMPTY` |
+| `test_tpr8_promotions.py` | `E2E_PROVIDER_A` (terverifikasi untuk kasus publik), `E2E_PROVIDER_EMPTY`, `E2E_CUSTOMER_A` |
 | `test_tpr9_provider_profile.py` | `E2E_PROVIDER_A`, `E2E_PROVIDER_NEW`, `E2E_CUSTOMER_A` |
 | `test_tpr10_service_areas.py` | `E2E_PROVIDER_A`, `E2E_PROVIDER_NEW` |
 | `test_tpr13_booking.py` | `E2E_PROVIDER_A`, `E2E_CUSTOMER_A`, `E2E_CUSTOMER_B` |
 | `test_tpr14_booking_requirements.py` | `E2E_PROVIDER_A`, `E2E_CUSTOMER_A` |
+| `test_tpr18_favorites.py` | `E2E_PROVIDER_A`, `E2E_CUSTOMER_A` |
+| `test_tpr19_reviews.py` | `E2E_PROVIDER_A`, `E2E_CUSTOMER_A` |
 | `test_tpr21_qris_payment.py` | `E2E_PROVIDER_A`, `E2E_CUSTOMER_A`, `E2E_CUSTOMER_B`, `E2E_ADMIN` (+ opsional `SUPABASE_URL`, `SUPABASE_SERVICE_ROLE_KEY`) |
 | `test_tpr22_payment_verification.py` | `E2E_ADMIN`, `E2E_CUSTOMER_A`, `E2E_PROVIDER_A` |
 
@@ -106,6 +121,24 @@ pytest test_tpr5_packages.py -v -k "TC.PKG.004.003"
 
 Chrome akan terbuka, mengetik, mengklik, lalu menutup sendiri untuk tiap tes. Jangan menyentuh
 mouse/keyboard di jendela Chrome itu selama tes berjalan.
+
+### TPR-8: run untuk rekaman
+
+Dari `selenium-tests/`, pastikan dev server terhubung ke lingkungan yang dipilih dan akun uji di `.env` dapat login.
+Skrip mengizinkan pembuatan data hanya jika `E2E_PROMOTIONS_WRITE=1`. Ia membersihkan promo dan
+Saved Search yang dibuat, lalu menonaktifkan jasa `[E2E]` yang masih menyimpan riwayat promo.
+
+```powershell
+$env:E2E_PROMOTIONS_WRITE = '1'
+$env:HEADLESS = '0'
+$env:E2E_WAIT_SECONDS = '30'
+.\.venv\Scripts\python.exe -m pytest test_tpr8_promotions.py -v
+```
+
+Output memakai ID `TC.PRM...` yang sama dengan Excel. Rekam aksi browser dan hasil terminal,
+lalu isi **Actual Result**, **Status**, dan **Evidance/Link Google Drive** per kasus yang dieksekusi.
+Kasus khusus API/DB dicatat di dokumen test case repo. Jika login gagal dengan
+`502 AUTH_SERVICE_ERROR`, perbaiki koneksi autentikasi backend sebelum memulai rekaman.
 
 ## 6. Membaca hasil dan mengisi Excel (aturan modul)
 
@@ -145,7 +178,7 @@ mouse/keyboard di jendela Chrome itu selama tes berjalan.
 
 ## 9. Selektor
 
-- Komponen TPR-5 dan TPR-6 memakai atribut `data-testid` (dianjurkan modul).
+- Komponen TPR-5, TPR-6, dan TPR-7 memakai atribut `data-testid` (dianjurkan modul).
 - PBI lain memakai `id`, `aria-label`, dan teks tombol yang sudah ada, tanpa mengubah kode aplikasi.
   Kalau pemilik PBI ingin lebih stabil, tambahkan `data-testid` di komponennya lalu sesuaikan
   selektor di file tesnya.

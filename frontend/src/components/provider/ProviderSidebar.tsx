@@ -9,11 +9,16 @@ import { LokaLogo } from '@/components/ui/LokaLogo'
 import {
   BriefcaseIcon,
   CalendarIcon,
+  ClockIcon,
   IdCardIcon,
   ImageIcon,
   LayoutDashboardIcon,
   LogOutIcon,
   PackageIcon,
+  PackagePlusIcon,
+  ShieldIcon,
+  StarIcon,
+  TagIcon,
 } from '@/components/ui/AuthIcons'
 import { VERIFICATION_LABELS } from '@/lib/auth-types'
 
@@ -32,9 +37,15 @@ export const PROVIDER_NAV_ITEMS: NavItem[] = [
   { label: 'Dashboard', href: '/provider/dashboard', icon: LayoutDashboardIcon, match: 'exact' },
   { label: 'Daftar Jasa', href: '/provider/dashboard/services', icon: BriefcaseIcon, match: 'prefix' },
   { label: 'Pesanan Masuk', href: '/provider/dashboard/bookings', icon: CalendarIcon, match: 'prefix' },
+  { label: 'Jadwal & Ketersediaan', href: '/provider/dashboard/schedule', icon: ClockIcon, match: 'prefix' },
   { label: 'Profil Penyedia', href: '/provider/profile', icon: IdCardIcon, match: 'prefix' },
+  { label: 'Verifikasi Akun', href: '/provider/verification', icon: ShieldIcon, match: 'prefix' },
   { label: 'Paket & Harga', href: '/provider/dashboard/packages', icon: PackageIcon, match: 'prefix' },
+  { label: 'Layanan Tambahan', href: '/provider/dashboard/add-ons', icon: PackagePlusIcon, match: 'prefix' },
+  { label: 'Promosi', href: '/provider/dashboard/promotions', icon: TagIcon, match: 'prefix' },
   { label: 'Portofolio', href: '/provider/dashboard/portfolio', icon: ImageIcon, match: 'prefix' },
+  { label: 'Permintaan Terbuka', href: '/provider/dashboard/open-requests', icon: BriefcaseIcon, match: 'prefix' },
+  { label: 'Ulasan Pelanggan', href: '/provider/dashboard/reviews', icon: StarIcon, match: 'prefix' },
 ]
 
 function isActive(pathname: string, item: NavItem): boolean {
@@ -102,6 +113,7 @@ export function ProviderSidebar({ onNavigate }: ProviderSidebarProps) {
                 href={item.href}
                 className={`prov-nav__item${active ? ' prov-nav__item--active' : ''}`}
                 aria-current={active ? 'page' : undefined}
+                data-testid={item.href === '/provider/dashboard/promotions' ? 'prm-nav' : undefined}
                 onClick={onNavigate}
               >
                 <Icon size={18} />

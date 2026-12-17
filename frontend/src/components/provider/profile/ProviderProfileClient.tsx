@@ -3,6 +3,7 @@
 import Link from 'next/link'
 import { DashboardShell } from '@/components/dashboard/DashboardShell'
 import { AuthAlert } from '@/components/auth/AuthAlert'
+import { useAuth } from '@/components/auth/AuthProvider'
 import { useToast } from '@/components/ui/ToastProvider'
 import { ArrowLeftIcon, InfoIcon, RefreshIcon } from '@/components/ui/AuthIcons'
 import { useProviderProfile } from '@/hooks/useProviderProfile'
@@ -13,6 +14,7 @@ import { ServiceAreasCard } from './ServiceAreasCard'
 
 export function ProviderProfileClient() {
   const toast = useToast()
+  const { user } = useAuth()
   const {
     profile,
     categories,
@@ -24,11 +26,16 @@ export function ProviderProfileClient() {
     reload,
   } = useProviderProfile()
 
+  const isVerified = user?.providerVerificationStatus === 'verified'
   const statusLabel = !profile
     ? 'Profil belum dibuat'
-    : profile.isPublic
-      ? 'Profil publik aktif'
-      : 'Belum dipublikasikan'
+    : !isVerified
+      ? user?.providerVerificationStatus === 'pending'
+        ? 'Menunggu verifikasi'
+        : 'Belum terverifikasi'
+      : profile.isPublic
+        ? 'Profil publik aktif'
+        : 'Belum dipublikasikan'
 
   async function handleSubmit(input: ProviderProfileFormInput) {
     const result = await saveProfile(input)
@@ -114,6 +121,14 @@ export function ProviderProfileClient() {
                 <AuthAlert tone="info">
                   Profil kamu belum dibuat. Lengkapi formulir di bawah ini lalu
                   simpan untuk mulai mengelola profil penyedia.
+                </AuthAlert>
+              )}
+
+              {!isVerified && (
+                <AuthAlert tone="warning">
+                  Profil dan layanan hanya dapat ditampilkan kepada pelanggan
+                  setelah verifikasi disetujui admin.{' '}
+                  <Link href="/provider/verification">Buka halaman verifikasi</Link>.
                 </AuthAlert>
               )}
 

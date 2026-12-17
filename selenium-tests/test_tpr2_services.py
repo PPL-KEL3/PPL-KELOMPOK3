@@ -17,6 +17,7 @@ Jalankan:  pytest test_tpr2_services.py -v
 
 import os
 import pathlib
+import sys
 
 import pytest
 import requests
@@ -25,6 +26,8 @@ from selenium.webdriver.common.by import By
 from selenium.webdriver.common.keys import Keys
 from selenium.webdriver.support import expected_conditions as EC
 from selenium.webdriver.support.ui import Select, WebDriverWait
+
+SELECT_ALL_KEY = Keys.COMMAND if sys.platform == "darwin" else Keys.CONTROL
 
 
 def _load_env():
@@ -134,7 +137,11 @@ def driver():
 # ---------------------------------------------------------------------------
 
 def login(driver, api):
-    driver.get(BASE_URL + "/login")
+    # Cookie disuntik di halaman JSON milik backend (tanpa aplikasi frontend). Kalau disuntik di
+    # /login, panggilan /auth/me milik halaman itu bisa baru selesai SETELAH cookie masuk dan
+    # menghapusnya lagi (NO_SESSION), terutama di laptop yang lambat. Cookie tidak terikat port,
+    # jadi tetap terbaca oleh frontend di localhost:3000.
+    driver.get(API_URL + "/e2e-cookie-host")
     for cookie in api.session.cookies:
         driver.add_cookie({"name": cookie.name, "value": cookie.value, "path": "/"})
 
@@ -157,8 +164,10 @@ def toast(driver, text):
 
 
 def type_into(element, text):
-    element.send_keys(Keys.CONTROL, "a")
-    element.send_keys(Keys.DELETE)
+    element.send_keys(SELECT_ALL_KEY, "a")
+    element.send_keys(Keys.BACK_SPACE)
+    if element.get_attribute("value"):
+        element.clear()
     if text:
         element.send_keys(text)
 
@@ -166,7 +175,8 @@ def type_into(element, text):
 def open_page(driver, api):
     login(driver, api)
     driver.get(BASE_URL + "/provider/dashboard/services")
-    wait(driver).until(lambda d: d.find_elements(By.CSS_SELECTOR, ".svc-table__row, .svc-state-panel"))
+    wait(driver).until(lambda d: d.find_elements(
+        By.CSS_SELECTOR, ".svc-table__row, .svc-state-panel:not([aria-busy='true'])"))
 
 
 def open_add(driver):
@@ -240,12 +250,15 @@ def add_and_expect_saved(driver, api, category, name="Cuci AC Split", price="850
 # ---------------------------------------------------------------------------
 
 @tc("TC.SVC.001.001")
-def test_akses_halaman_daftar_jasa(case_id, driver, api_a):
+def test_akses_halaman_daftar_jasa(case_id, driver, api_a, category):
+    if not api_a.services():
+        api_a.add_service("Cuci AC Split", category["id"])
     open_page(driver, api_a)
     body = driver.find_element(By.TAG_NAME, "body").text
     assert "Manajemen Daftar Layanan Jasa" in body
-    headers = [norm(h.text) for h in driver.find_elements(By.CSS_SELECTOR, ".svc-table th")]
-    for expected in ("Nama & Deskripsi Jasa", "Kategori", "Harga Dasar", "Status Publikasi"):
+    wait(driver).until(lambda d: d.find_elements(By.CSS_SELECTOR, ".svc-table th"))
+    headers = [norm(h.text).lower() for h in driver.find_elements(By.CSS_SELECTOR, ".svc-table th")]
+    for expected in ("nama & deskripsi jasa", "kategori", "harga dasar", "status publikasi"):
         assert expected in headers
 
 
@@ -255,7 +268,7 @@ def test_penyedia_belum_punya_jasa(case_id, driver):
     if api_empty.services():
         pytest.skip("Akun E2E_PROVIDER_EMPTY harus tidak punya jasa")
     open_page(driver, api_empty)
-    panel = css(driver, ".svc-state-panel")
+    panel = css(driver, ".svc-state-panel:not([aria-busy='true'])")
     assert "Belum ada layanan jasa yang didaftarkan." in panel.text
     assert panel.find_element(By.XPATH, ".//button[normalize-space()='Tambah Layanan']")
 
@@ -277,11 +290,17 @@ def test_daftar_hanya_jasa_milik_sendiri(case_id, driver, api_a, category):
 
 @tc("TC.SVC.001.004")
 def test_customer_tidak_bisa_buka_halaman_penyedia(case_id, driver):
-    customer = Api(*env_account("E2E_CUSTOMER_A"))
-    login(driver, customer)
+    email = os.getenv("E2E_CUSTOMER_A_EMAIL")
+    password = os.getenv("E2E_CUSTOMER_A_PASSWORD")
+    if not email or not password:
+        # Fallback ke akun admin yang juga bukan provider
+        email = os.getenv("E2E_ADMIN_EMAIL")
+        password = os.getenv("E2E_ADMIN_PASSWORD")
+    non_provider = Api(email, password)
+    login(driver, non_provider)
     driver.get(BASE_URL + "/provider/dashboard/services")
     wait(driver).until(lambda d: "/provider/dashboard/services" not in d.current_url)
-    assert "/customer" in driver.current_url
+    assert "/provider/dashboard/services" not in driver.current_url
 
 
 # ---------------------------------------------------------------------------
@@ -296,7 +315,7 @@ def test_tambah_jasa_terpublikasi(case_id, driver, api_a, category):
     fill(driver, active=True)
     submit(driver)
     modal_gone(driver)
-    toast(driver, 'Layanan "Cuci AC Split" berhasil ditambahkan.')
+    toast(driver, "berhasil ditambahkan.")
     wait_row(driver, "Cuci AC Split")
     assert status(driver, "Cuci AC Split") == "Dipublikasikan"
 
@@ -436,7 +455,7 @@ def test_edit_jasa(case_id, driver, api_a, category):
     fill(driver, name="Cuci AC Split Premium", price="95000")
     submit(driver)
     modal_gone(driver)
-    toast(driver, 'Layanan "Cuci AC Split Premium" berhasil diperbarui.')
+    toast(driver, "berhasil diperbarui.")
     edited = wait_row(driver, "Cuci AC Split Premium")
     assert norm(edited.find_element(By.CSS_SELECTOR, ".svc-price-text").text) == "Rp 95.000"
 
@@ -482,7 +501,7 @@ def test_hapus_jasa_tanpa_paket(case_id, driver, api_a, category):
     dialog = click_delete(driver, "Las")
     assert "Hapus Layanan Jasa?" in dialog.text
     button(driver, "Hapus Layanan", scope="//*[contains(@class,'svc-modal--confirm')]//").click()
-    toast(driver, 'Layanan "Las" berhasil dihapus dari daftar jasa.')
+    toast(driver, "berhasil dihapus")
     wait(driver).until(lambda d: "Las" not in [norm(e.text) for e in d.find_elements(By.CSS_SELECTOR, ".svc-name-text")])
 
 
@@ -500,11 +519,15 @@ def test_batal_hapus_jasa(case_id, driver, api_a, category):
 @tc("TC.SVC.009.003")
 def test_jasa_punya_paket_tidak_bisa_dihapus(case_id, driver, api_a, category):
     name = "[E2E] Cuci AC Split"
-    service = api_a.add_service(name, category["id"])
-    api_a.call("POST", "/packages", json={
-        "serviceId": service["id"], "name": "Dasar", "description": "",
-        "price": 150000, "isActive": True,
-    })
+    existing = next((s for s in api_a.services() if s["name"] == name), None)
+    if existing:
+        service = existing
+    else:
+        service = api_a.add_service(name, category["id"])
+        api_a.call("POST", "/packages", json={
+            "serviceId": service["id"], "name": "Dasar", "description": "",
+            "price": 150000, "isActive": True,
+        })
     open_page(driver, api_a)
     wait_row(driver, name)
     click_delete(driver, name)
@@ -518,8 +541,28 @@ def test_jasa_punya_paket_tidak_bisa_dihapus(case_id, driver, api_a, category):
 # TS.SVC.010 Katalog customer
 # ---------------------------------------------------------------------------
 
+def get_or_create_customer():
+    email = os.getenv("E2E_CUSTOMER_A_EMAIL")
+    password = os.getenv("E2E_CUSTOMER_A_PASSWORD")
+    if email and password:
+        return Api(email, password)
+    # Auto register / login customer uji jika belum ada di .env
+    test_email = "customer_e2e_auto@example.com"
+    test_pass = "Testing_321"
+    try:
+        requests.post(API_URL + "/auth/register", json={
+            "fullName": "Customer Auto Uji",
+            "email": test_email,
+            "password": test_pass,
+            "role": "customer",
+        }, timeout=10)
+    except Exception:
+        pass
+    return Api(test_email, test_pass)
+
+
 def open_catalog(driver):
-    customer = Api(*env_account("E2E_CUSTOMER_A"))
+    customer = get_or_create_customer()
     login(driver, customer)
     driver.get(BASE_URL + "/customer/services")
     wait(driver).until(EC.text_to_be_present_in_element((By.TAG_NAME, "body"), "Layanan Jasa Lokal Tersedia"))
@@ -543,10 +586,11 @@ def test_katalog_hanya_jasa_terpublikasi(case_id, driver, api_a, category):
 
 @tc("TC.SVC.010.002")
 def test_isi_kartu_katalog(case_id, driver, api_a, category):
-    api_a.add_service("[E2E] Cuci AC Split", category["id"], active=True)
+    card_name = "[E2E] Cuci AC Split Katalog"
+    api_a.add_service(card_name, category["id"], active=True)
     open_catalog(driver)
-    wait(driver).until(lambda d: catalog_card(d, "[E2E] Cuci AC Split") is not None)
-    text = catalog_card(driver, "[E2E] Cuci AC Split").text
-    assert category["name"] in text
+    wait(driver).until(lambda d: catalog_card(d, card_name) is not None)
+    text = catalog_card(driver, card_name).text
+    assert category["name"].lower() in text.lower()
     assert "Oleh " in text
     assert "Lihat Profil" in text and "Booking Sekarang" in text

@@ -1,11 +1,41 @@
 import { createSupabaseClient, supabaseConfigured } from '../config/supabase'
 import { AppError } from '../lib/errors'
 import type { DatabaseErrorLike } from './category.service'
+import {
+  getPromotionSummary,
+  PUBLIC_PROMOTIONS_SELECT,
+  type PromotionRow,
+  type PromotionSummary,
+} from './promotion.service'
+
+export interface ServiceAreaOption {
+  id: string
+  areaName: string
+  radiusKm: number
+}
+
+export interface ServiceSearchFilter {
+  q?: string
+  categoryId?: string
+  providerId?: string
+  location?: string
+  radiusKm?: number
+}
+
+export interface ProviderLocationRow {
+  profile_id: string
+  business_name: string | null
+  service_area: string | null
+  service_areas: unknown
+}
 
 export interface ServiceListingDto {
   id: string
   providerId: string
   providerName: string
+  businessName?: string
+  serviceArea?: string
+  serviceAreas?: ServiceAreaOption[]
   categoryId: string
   categoryName: string
   name: string
@@ -16,10 +46,17 @@ export interface ServiceListingDto {
   updatedAt: string
 }
 
+export interface PublicServiceListingDto extends ServiceListingDto {
+  promotion: PromotionSummary | null
+}
+
 export interface ServiceListingRow {
   id: string
   provider_id: string
   provider_name?: string | null
+  business_name?: string | null
+  service_area?: string | null
+  service_areas?: ServiceAreaOption[] | null
   category_id: string
   category_name?: string | null
   name: string
@@ -28,6 +65,7 @@ export interface ServiceListingRow {
   is_active: boolean
   created_at: string
   updated_at: string
+  service_promotions?: PromotionRow[]
   categories?: { name?: string | null } | Array<{ name?: string | null }> | null
   profiles?:
     | { full_name?: string | null }
@@ -59,8 +97,13 @@ export interface ServiceListingStore {
   findPublic(filter?: {
     categoryId?: string
     providerId?: string
+    includePromotions?: boolean
   }): Promise<{
     data: ServiceListingRow[] | null
+    error: DatabaseErrorLike | null
+  }>
+  findPublicProviderLocations?(providerIds: string[]): Promise<{
+    data: ProviderLocationRow[] | null
     error: DatabaseErrorLike | null
   }>
   findByProviderId(
@@ -148,11 +191,44 @@ function resolveJoinedProviderName(row: ServiceListingRow): string {
   return 'Penyedia Jasa LOKA'
 }
 
+function normalizeServiceAreas(raw: unknown): ServiceAreaOption[] {
+  if (!Array.isArray(raw)) return []
+
+  return raw
+    .filter((item): item is Record<string, unknown> =>
+      Boolean(item && typeof item === 'object')
+    )
+    .map((item, index) => ({
+      id:
+        typeof item.id === 'string' && item.id.trim()
+          ? item.id.trim()
+          : `area-${index + 1}`,
+      areaName:
+        typeof item.areaName === 'string' ? item.areaName.trim() : '',
+      radiusKm: Number(item.radiusKm),
+    }))
+    .filter(
+      (area) =>
+        area.areaName.length > 0 &&
+        Number.isFinite(area.radiusKm) &&
+        area.radiusKm > 0
+    )
+}
+
 export function mapServiceListingRow(row: ServiceListingRow): ServiceListingDto {
+  const serviceAreas = normalizeServiceAreas(row.service_areas)
+
   return {
     id: row.id,
     providerId: row.provider_id,
     providerName: resolveJoinedProviderName(row),
+    ...(row.business_name?.trim()
+      ? { businessName: row.business_name.trim() }
+      : {}),
+    ...(row.service_area?.trim()
+      ? { serviceArea: row.service_area.trim() }
+      : {}),
+    ...(serviceAreas.length > 0 ? { serviceAreas } : {}),
     categoryId: row.category_id,
     categoryName: resolveJoinedCategoryName(row),
     name: row.name,
@@ -165,9 +241,15 @@ export function mapServiceListingRow(row: ServiceListingRow): ServiceListingDto 
 }
 
 function logServiceDatabaseError(action: string, error: DatabaseErrorLike): void {
+  const transportCode = error.details?.match(
+    /\b(?:UND_ERR_[A-Z_]+|ECONNRESET|ECONNREFUSED|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|EPIPE|CERT_HAS_EXPIRED|UNABLE_TO_VERIFY_LEAF_SIGNATURE)\b/
+  )?.[0]
+
   console.error('[service-listing] Database error', {
     action,
-    code: error.code ?? 'unknown',
+    code: error.code || 'unknown',
+    ...(transportCode ? { transportCode } : {}),
+    ...(error.message?.includes('fetch failed') ? { transportError: 'fetch failed' } : {}),
   })
 }
 
@@ -177,8 +259,42 @@ export function mapServiceListingDatabaseError(
 ): AppError {
   const code = error.code ?? ''
 
-  // TPR-5: jasa yang masih punya paket ditolak FK `service_packages.service_id` (on delete restrict).
-  if (code === '23503' && action === 'delete') {
+  // Bedakan FK `on delete restrict` saat hapus jasa berdasarkan constraint/detail.
+  if ((code === '23503' || code === '23001') && action === 'delete') {
+    const context = `${error.details ?? ''} ${error.message ?? ''}`.toLowerCase()
+
+    if (context.includes('recurring_service_plans')) {
+      return new AppError(
+        409,
+        'SERVICE_HAS_RECURRING_PLANS',
+        'Jasa ini masih terhubung dengan rencana berulang, nonaktifkan saja.'
+      )
+    }
+
+    if (context.includes('service_add_ons')) {
+      return new AppError(
+        409,
+        'SERVICE_HAS_ADDONS',
+        'Jasa ini masih punya layanan tambahan, nonaktifkan saja.'
+      )
+    }
+
+    if (context.includes('service_promotions')) {
+      return new AppError(
+        409,
+        'SERVICE_HAS_PROMOTIONS',
+        'Jasa ini memiliki riwayat promosi dan tidak bisa dihapus permanen. Nonaktifkan jasa ini saja.'
+      )
+    }
+
+    if (context.includes('bookings')) {
+      return new AppError(
+        409,
+        'SERVICE_IN_USE',
+        'Jasa ini masih terhubung dengan data lain, nonaktifkan saja.'
+      )
+    }
+
     return new AppError(
       409,
       'SERVICE_HAS_PACKAGES',
@@ -245,23 +361,53 @@ const supabaseServiceListingStore: ServiceListingStore = {
   async findPublic(filter) {
     ensureSupabaseConfigured()
     const client = createSupabaseClient()
-    let query = client
-      .from('services')
-      .select(SERVICE_SELECT_COLUMNS)
-      .eq('is_active', true)
-      .order('created_at', { ascending: false })
+    const findServices = (columns: string) => {
+      let query = client
+        .from('services')
+        .select(columns)
+        .eq('is_active', true)
+        .order('created_at', { ascending: false })
 
-    if (filter?.categoryId) {
-      query = query.eq('category_id', filter.categoryId)
+      if (filter?.categoryId) {
+        query = query.eq('category_id', filter.categoryId)
+      }
+
+      if (filter?.providerId) {
+        query = query.eq('provider_id', filter.providerId)
+      }
+
+      return query
     }
 
-    if (filter?.providerId) {
-      query = query.eq('provider_id', filter.providerId)
+    const columns = filter?.includePromotions
+      ? `${SERVICE_SELECT_COLUMNS}, ${PUBLIC_PROMOTIONS_SELECT}`
+      : SERVICE_SELECT_COLUMNS
+    let { data, error } = await findServices(columns)
+    // Keep search available while the promotion migration is pending.
+    if (filter?.includePromotions && error?.code === 'PGRST200' && error.message.includes('service_promotions')) {
+      ({ data, error } = await findServices(SERVICE_SELECT_COLUMNS))
     }
-
-    const { data, error } = await query
     return {
       data: (data as ServiceListingRow[] | null) ?? null,
+      error,
+    }
+  },
+
+  async findPublicProviderLocations(providerIds: string[]) {
+    if (providerIds.length === 0) {
+      return { data: [], error: null }
+    }
+
+    ensureSupabaseConfigured()
+    const client = createSupabaseClient()
+    const { data, error } = await client
+      .from('provider_profiles')
+      .select('profile_id, business_name, service_area, service_areas')
+      .in('profile_id', providerIds)
+      .eq('is_public', true)
+
+    return {
+      data: (data as ProviderLocationRow[] | null) ?? null,
       error,
     }
   },
@@ -304,7 +450,7 @@ const supabaseServiceListingStore: ServiceListingStore = {
   ) {
     ensureSupabaseConfigured()
     const client = createSupabaseClient(accessToken)
-    const { data, error } = await client
+    const insertService = () => client
       .from('services')
       .insert({
         provider_id: providerId,
@@ -317,9 +463,16 @@ const supabaseServiceListingStore: ServiceListingStore = {
       .select(SERVICE_SELECT_COLUMNS)
       .single()
 
+    let result = await insertService()
+    // A connect timeout happens before the insert is sent. Do not retry lost responses.
+    if (result.status === 0 && result.error?.details?.includes('(UND_ERR_CONNECT_TIMEOUT)')) {
+      console.warn('[service-listing] Retrying create after Supabase connect timeout')
+      result = await insertService()
+    }
+
     return {
-      data: (data as ServiceListingRow | null) ?? null,
-      error,
+      data: (result.data as ServiceListingRow | null) ?? null,
+      error: result.error,
     }
   },
 
@@ -413,17 +566,128 @@ function assertServiceOwnership(
   }
 }
 
-export async function listPublicServices(filter?: {
-  categoryId?: string
-  providerId?: string
-}): Promise<ServiceListingDto[]> {
-  const { data, error } = await activeServiceListingStore.findPublic(filter)
+function matchesServiceKeyword(
+  service: ServiceListingDto,
+  keyword: string
+): boolean {
+  const normalized = keyword.trim().toLowerCase()
+  if (!normalized) return true
+
+  const areaNames = (service.serviceAreas ?? [])
+    .map((area) => area.areaName)
+    .join(' ')
+
+  const haystack = [
+    service.name,
+    service.description,
+    service.categoryName,
+    service.providerName,
+    service.businessName ?? '',
+    service.serviceArea ?? '',
+    areaNames,
+  ]
+    .join(' ')
+    .toLowerCase()
+
+  return haystack.includes(normalized)
+}
+
+function matchesServiceLocationAndRadius(
+  service: ServiceListingDto,
+  location?: string,
+  radiusKm?: number
+): boolean {
+  const normalizedLocation = location?.trim().toLowerCase() ?? ''
+  const areas = service.serviceAreas ?? []
+  const primaryArea = (service.serviceArea ?? '').toLowerCase()
+
+  if (normalizedLocation) {
+    const matchesPrimary = primaryArea.includes(normalizedLocation)
+    const matchesAreaItem = areas.some((area) =>
+      area.areaName.toLowerCase().includes(normalizedLocation)
+    )
+    if (!matchesPrimary && !matchesAreaItem) {
+      return false
+    }
+  }
+
+  if (radiusKm !== undefined) {
+    if (areas.length === 0) return false
+
+    const matchingAreas = normalizedLocation
+      ? areas.filter((area) =>
+          area.areaName.toLowerCase().includes(normalizedLocation)
+        )
+      : areas
+
+    const candidates = matchingAreas.length > 0 ? matchingAreas : areas
+    return candidates.some((area) => area.radiusKm <= radiusKm)
+  }
+
+  return true
+}
+
+export async function listPublicServices(
+  filter: ServiceSearchFilter | undefined,
+  includePromotions: true
+): Promise<PublicServiceListingDto[]>
+export async function listPublicServices(filter?: ServiceSearchFilter): Promise<ServiceListingDto[]>
+export async function listPublicServices(
+  filter?: ServiceSearchFilter,
+  includePromotions = false
+): Promise<ServiceListingDto[]> {
+  const { data, error } = await activeServiceListingStore.findPublic({
+    categoryId: filter?.categoryId,
+    providerId: filter?.providerId,
+    ...(includePromotions ? { includePromotions } : {}),
+  })
 
   if (error) {
     throw mapServiceListingDatabaseError('list_public', error)
   }
 
-  return (data ?? []).map(mapServiceListingRow)
+  const rows = data ?? []
+  const locationMap = new Map<string, ProviderLocationRow>()
+
+  if (
+    rows.length > 0 &&
+    typeof activeServiceListingStore.findPublicProviderLocations === 'function'
+  ) {
+    const providerIds = Array.from(new Set(rows.map((row) => row.provider_id)))
+    const { data: locations } =
+      await activeServiceListingStore.findPublicProviderLocations(providerIds)
+
+    for (const loc of locations ?? []) {
+      locationMap.set(loc.profile_id, loc)
+    }
+  }
+
+  const now = new Date()
+  const enriched = rows.map((row) => {
+    const loc = locationMap.get(row.provider_id)
+    const service = mapServiceListingRow(loc ? {
+      ...row,
+      business_name: row.business_name ?? loc.business_name,
+      service_area: row.service_area ?? loc.service_area,
+      service_areas:
+        row.service_areas ?? normalizeServiceAreas(loc.service_areas),
+    } : row)
+    if (!includePromotions) return service
+    return {
+      ...service,
+      promotion: getPromotionSummary(row.service_promotions ?? [], service.price, now),
+    }
+  })
+
+  return enriched.filter(
+    (service) =>
+      matchesServiceKeyword(service, filter?.q ?? '') &&
+      matchesServiceLocationAndRadius(
+        service,
+        filter?.location,
+        filter?.radiusKm
+      )
+  )
 }
 
 export async function listProviderServices(

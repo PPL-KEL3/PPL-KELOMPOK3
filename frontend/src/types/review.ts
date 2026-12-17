@@ -1,3 +1,13 @@
+export interface ReviewResponseItem {
+  id: string
+  reviewId: string
+  providerId: string
+  comment: string
+  isEdited: boolean
+  createdAt: string
+  updatedAt: string
+}
+
 export interface ReviewItem {
   id: string
   bookingId: string
@@ -10,8 +20,13 @@ export interface ReviewItem {
   comment: string
   editCount: number
   isEdited: boolean
+  response: ReviewResponseItem | null
   createdAt: string
   updatedAt: string
+}
+
+export interface ReviewResponsePayload {
+  comment: string
 }
 
 export interface ProviderReviewStats {

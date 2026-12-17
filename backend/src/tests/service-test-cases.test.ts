@@ -24,11 +24,11 @@ export const TPR_128_SERVICE_TEST_CASES: readonly ServiceTestCaseSpec[] = [
   {
     id: 'TC-SVC-02',
     acceptanceCriteria: 'AC-01',
-    type: 'negative',
-    title: 'Menolak penambahan layanan oleh penyedia jasa yang belum terverifikasi',
+    type: 'positive',
+    title:
+      'Penyedia belum terverifikasi tetap dapat mengelola layanan, tetapi belum tampil ke publik',
     endpoint: 'POST /api/services',
-    expectedStatus: 403,
-    expectedCode: 'PROVIDER_NOT_VERIFIED',
+    expectedStatus: 201,
   },
   {
     id: 'TC-SVC-03',
@@ -165,7 +165,7 @@ describe('TPR-2 / TPR-128: Penyusunan Test Case Pengelolaan Daftar Layanan Jasa'
     )
   })
 
-  it('Mencakup kombinasi skenario positif (7 alur utama) dan negatif (8 validasi & otorisasi)', () => {
+  it('Mencakup kombinasi skenario positif (8 alur utama) dan negatif (7 validasi & otorisasi)', () => {
     const positiveCases = TPR_128_SERVICE_TEST_CASES.filter(
       (tc) => tc.type === 'positive'
     )
@@ -173,8 +173,8 @@ describe('TPR-2 / TPR-128: Penyusunan Test Case Pengelolaan Daftar Layanan Jasa'
       (tc) => tc.type === 'negative'
     )
 
-    assert.equal(positiveCases.length, 7)
-    assert.equal(negativeCases.length, 8)
+    assert.equal(positiveCases.length, 8)
+    assert.equal(negativeCases.length, 7)
   })
 
   it('Memverifikasi fungsi normalisasi spasi nama layanan pada data uji (normalizeServiceName)', () => {

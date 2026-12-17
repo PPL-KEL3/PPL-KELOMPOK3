@@ -9,18 +9,20 @@ import cors from 'cors'
 
 import healthRoutes from './routes/health.routes'
 import authRoutes from './routes/auth.routes'
-import providerRoutes from './routes/provider.routes'
+import providerVerificationRoutes from './routes/provider-verification.routes'
 import categoryRoutes from './routes/category.routes'
 import serviceRoutes from './routes/service.routes'
 import providerProfileRoutes from './routes/provider-profile.routes'
+import providerAvailabilityRoutes from './routes/provider-availability.routes'
 import packageRoutes from './routes/package.routes'
+import addonRoutes from './routes/addon.routes'
+import promotionRoutes from './routes/promotion.routes'
 import portfolioRoutes from './routes/portfolio.routes'
 import bookingRoutes from './routes/booking.routes'
 import paymentVerificationRoutes from './routes/payment-verification.routes'
 import paymentRoutes from './routes/payment.routes'
 import favoriteRoutes from './routes/favorite.routes'
 import reviewRoutes from './routes/review.routes'
-
 import { AppError } from './lib/errors'
 import { sendError } from './lib/http'
 
@@ -44,11 +46,14 @@ app.use(express.json({ limit: '16kb' }))
 
 app.use('/api', healthRoutes)
 app.use('/api', authRoutes)
-app.use('/api', providerRoutes)
+app.use('/api', providerVerificationRoutes)
 app.use('/api', categoryRoutes)
 app.use('/api', serviceRoutes)
 app.use('/api', providerProfileRoutes)
+app.use('/api', providerAvailabilityRoutes)
 app.use('/api', packageRoutes)
+app.use('/api', addonRoutes)
+app.use('/api', promotionRoutes)
 app.use('/api', portfolioRoutes)
 app.use('/api', bookingRoutes)
 app.use('/api', paymentVerificationRoutes)
