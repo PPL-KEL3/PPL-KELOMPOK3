@@ -83,6 +83,23 @@ export interface VerificationSubmitInput {
   notes: string | null
 }
 
+export interface VerificationInsertRow {
+  provider_id: string
+  provider_email: string
+  provider_full_name: string
+  status: VerificationRequestStatus
+  business_name: string
+  legal_name: string
+  id_number: string
+  whatsapp_number: string
+  address: string
+  identity_document_path: string
+  identity_document_name: string
+  business_document_path: string | null
+  business_document_name: string | null
+  notes: string | null
+}
+
 export interface VerificationUploadInput {
   fileName: string
   contentType: string
@@ -144,12 +161,7 @@ export interface ProviderVerificationStore {
     accessToken: string
   ): StoreResult<ProviderVerificationRow | null>
   insert(
-    input: VerificationSubmitInput & {
-      provider_id: string
-      provider_email: string
-      provider_full_name: string
-      status: VerificationRequestStatus
-    },
+    input: VerificationInsertRow,
     accessToken: string
   ): StoreResult<ProviderVerificationRow | null>
   updateStatus(
@@ -788,7 +800,16 @@ export async function submitProviderVerification(
       provider_email: providerEmail,
       provider_full_name: providerFullName,
       status: 'pending',
-      ...input,
+      business_name: input.businessName,
+      legal_name: input.legalName,
+      id_number: input.idNumber,
+      whatsapp_number: input.whatsappNumber,
+      address: input.address,
+      identity_document_path: input.identityDocumentPath,
+      identity_document_name: input.identityDocumentName,
+      business_document_path: input.businessDocumentPath,
+      business_document_name: input.businessDocumentName,
+      notes: input.notes,
     },
     accessToken
   )
