@@ -237,3 +237,240 @@ export async function listAdminPayments(accessToken: string): Promise<AdminPayme
   if (error) throw mapDatabaseError(error)
   return ((data ?? []) as Array<PaymentRow & { bookings?: unknown }>).map(mapAdminRow)
 }
+
+
+export interface TransactionHistoryFilters {
+  status?: 'all' | 'paid' | 'unpaid'
+  startDate?: string
+  endDate?: string
+  limit?: number
+}
+
+export interface TransactionHistoryDto extends AdminPaymentDto {}
+
+function applyHistoryFilters(
+  query: any,
+  filters: TransactionHistoryFilters = {},
+) {
+  if (filters.status && filters.status !== 'all') {
+    query = query.eq('status', filters.status)
+  }
+
+  if (filters.startDate) {
+    query = query.gte('created_at', filters.startDate)
+  }
+
+  if (filters.endDate) {
+    query = query.lte(
+      'created_at',
+      `${filters.endDate}T23:59:59.999Z`,
+    )
+  }
+
+  return query
+}
+
+/**
+ * Riwayat transaksi milik pelanggan.
+ * Pelanggan hanya dapat melihat transaksi miliknya sendiri.
+ */
+export async function listCustomerTransactionHistory(
+  customerId: string,
+  accessToken: string,
+  filters: TransactionHistoryFilters = {},
+): Promise<TransactionHistoryDto[]> {
+  ensureConfigured()
+
+  if (!customerId) {
+    throw new AppError(
+      400,
+      'INVALID_CUSTOMER_ID',
+      'ID pelanggan tidak valid.',
+    )
+  }
+
+  let query = createSupabaseClient(accessToken)
+    .from('payments')
+    .select(ADMIN_PAYMENT_COLUMNS)
+    .eq('customer_id', customerId)
+    .order('created_at', { ascending: false })
+    .limit(Math.min(Math.max(filters.limit ?? 50, 1), 100))
+
+  query = applyHistoryFilters(query, filters)
+
+  const { data, error } = await query
+
+  if (error) throw mapDatabaseError(error)
+
+  return (
+    (data ?? []) as Array<PaymentRow & { bookings?: unknown }>
+  ).map(mapAdminRow)
+}
+
+/**
+ * Riwayat transaksi milik penyedia jasa.
+ * Data dibatasi berdasarkan provider_id pada booking.
+ */
+export async function listProviderTransactionHistory(
+  providerId: string,
+  accessToken: string,
+  filters: TransactionHistoryFilters = {},
+): Promise<TransactionHistoryDto[]> {
+  ensureConfigured()
+
+  if (!providerId) {
+    throw new AppError(
+      400,
+      'INVALID_PROVIDER_ID',
+      'ID penyedia jasa tidak valid.',
+    )
+  }
+
+  const providerColumns = `${PAYMENT_COLUMNS}, bookings!inner(work_date, work_time, status, provider_id, services!bookings_service_fkey(name), customer:profiles!bookings_customer_id_fkey(full_name, email), provider:profiles!bookings_provider_id_fkey(full_name))`
+
+  let query = createSupabaseClient(accessToken)
+    .from('payments')
+    .select(providerColumns)
+    .eq('bookings.provider_id', providerId)
+    .order('created_at', { ascending: false })
+    .limit(Math.min(Math.max(filters.limit ?? 50, 1), 100))
+
+  query = applyHistoryFilters(query, filters)
+
+  const { data, error } = await query
+
+  if (error) throw mapDatabaseError(error)
+
+  return (
+    (data ?? []) as Array<PaymentRow & { bookings?: unknown }>
+  ).map(mapAdminRow)
+}
+
+
+/* =====================================================
+   PBI-24: PROVIDER EARNINGS MANAGEMENT
+   ===================================================== */
+
+export interface ProviderEarningsSummary {
+  providerId: string
+  totalEarnings: number
+  totalTransactions: number
+  periodStart: string | null
+  periodEnd: string | null
+}
+
+export interface ProviderEarningsFilters {
+  startDate?: string
+  endDate?: string
+  limit?: number
+}
+
+/**
+ * Mengambil ringkasan pendapatan provider.
+ * Hanya pembayaran dengan status PAID yang dihitung.
+ */
+export async function getProviderEarningsSummary(
+  providerId: string,
+  accessToken: string,
+  filters: ProviderEarningsFilters = {},
+): Promise<ProviderEarningsSummary> {
+  ensureConfigured()
+
+  if (!providerId) {
+    throw new AppError(
+      400,
+      'INVALID_PROVIDER_ID',
+      'ID penyedia jasa tidak valid.',
+    )
+  }
+
+  let query = createSupabaseClient(accessToken)
+    .from('payments')
+    .select(
+      'amount, created_at, paid_at, bookings!inner(provider_id)',
+    )
+    .eq('bookings.provider_id', providerId)
+    .eq('status', PAYMENT_STATUSES.PAID)
+
+  if (filters.startDate) {
+    query = query.gte('paid_at', filters.startDate)
+  }
+
+  if (filters.endDate) {
+    query = query.lte(
+      'paid_at',
+      `${filters.endDate}T23:59:59.999Z`,
+    )
+  }
+
+  const { data, error } = await query
+
+  if (error) throw mapDatabaseError(error)
+
+  const payments = (data ?? []) as Array<{
+    amount: number
+    created_at: string
+    paid_at: string | null
+  }>
+
+  return {
+    providerId,
+    totalEarnings: payments.reduce(
+      (total, payment) => total + Number(payment.amount),
+      0,
+    ),
+    totalTransactions: payments.length,
+    periodStart: filters.startDate ?? null,
+    periodEnd: filters.endDate ?? null,
+  }
+}
+
+/**
+ * Mengambil daftar transaksi pendapatan provider.
+ * Transaksi yang belum lunas tidak dimasukkan.
+ */
+export async function listProviderEarnings(
+  providerId: string,
+  accessToken: string,
+  filters: ProviderEarningsFilters = {},
+): Promise<TransactionHistoryDto[]> {
+  ensureConfigured()
+
+  if (!providerId) {
+    throw new AppError(
+      400,
+      'INVALID_PROVIDER_ID',
+      'ID penyedia jasa tidak valid.',
+    )
+  }
+
+  const providerColumns =
+    `${PAYMENT_COLUMNS}, bookings!inner(work_date, work_time, status, provider_id, services!bookings_service_fkey(name), customer:profiles!bookings_customer_id_fkey(full_name, email), provider:profiles!bookings_provider_id_fkey(full_name))`
+
+  let query = createSupabaseClient(accessToken)
+    .from('payments')
+    .select(providerColumns)
+    .eq('bookings.provider_id', providerId)
+    .eq('status', PAYMENT_STATUSES.PAID)
+    .order('paid_at', { ascending: false })
+    .limit(Math.min(Math.max(filters.limit ?? 50, 1), 100))
+
+  if (filters.startDate) {
+    query = query.gte('paid_at', filters.startDate)
+  }
+
+  if (filters.endDate) {
+    query = query.lte(
+      'paid_at',
+      `${filters.endDate}T23:59:59.999Z`,
+    )
+  }
+
+  const { data, error } = await query
+
+  if (error) throw mapDatabaseError(error)
+
+  return (
+    (data ?? []) as Array<PaymentRow & { bookings?: unknown }>
+  ).map(mapAdminRow)
+}

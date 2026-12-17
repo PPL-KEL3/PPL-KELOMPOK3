@@ -1,3 +1,4 @@
+
 import { createSupabaseClient } from '../config/supabase'
 import { AppError } from '../lib/errors'
 
@@ -22,7 +23,12 @@ interface ProfileRow {
   provider_rejection_reason: string | null
 }
 
-const APP_ROLES: readonly UserRole[] = ['customer', 'provider', 'admin']
+const APP_ROLES: readonly UserRole[] = [
+  'customer',
+  'provider',
+  'admin',
+]
+
 const PROVIDER_STATUSES: readonly ProviderVerificationStatus[] = [
   'pending',
   'verified',
@@ -30,16 +36,26 @@ const PROVIDER_STATUSES: readonly ProviderVerificationStatus[] = [
 ]
 
 export function isUserRole(value: unknown): value is UserRole {
-  return typeof value === 'string' && APP_ROLES.includes(value as UserRole)
+  return (
+    typeof value === 'string' &&
+    APP_ROLES.includes(value as UserRole)
+  )
 }
 
-function isProviderStatus(value: unknown): value is ProviderVerificationStatus {
-  return typeof value === 'string' && PROVIDER_STATUSES.includes(value as ProviderVerificationStatus)
+function isProviderStatus(
+  value: unknown
+): value is ProviderVerificationStatus {
+  return (
+    typeof value === 'string' &&
+    PROVIDER_STATUSES.includes(
+      value as ProviderVerificationStatus
+    )
+  )
 }
 
 /**
- * Loads the role from the `profiles` table. The role is never taken from the
- * request body, localStorage, or user-editable auth metadata.
+ * Loads role and provider verification status from the profiles table.
+ * Never trusts request body or user-editable auth metadata.
  */
 export async function getProfileForUser(
   userId: string,
@@ -47,6 +63,7 @@ export async function getProfileForUser(
   fallbackEmail = ''
 ): Promise<AuthProfile> {
   const client = createSupabaseClient(accessToken)
+
   const { data, error } = await client
     .from('profiles')
     .select(
@@ -56,7 +73,10 @@ export async function getProfileForUser(
     .maybeSingle()
 
   if (error) {
-    console.error('[auth] Failed to load profile', { code: error.code })
+    console.error('[auth] Failed to load profile', {
+      code: error.code,
+    })
+
     throw new AppError(
       503,
       'PROFILE_UNAVAILABLE',
@@ -65,7 +85,10 @@ export async function getProfileForUser(
   }
 
   if (!data) {
-    console.error('[auth] Authenticated user has no LOKA profile row')
+    console.error(
+      '[auth] Authenticated user has no LOKA profile row'
+    )
+
     throw new AppError(
       403,
       'PROFILE_MISSING',
@@ -76,7 +99,10 @@ export async function getProfileForUser(
   const row = data as ProfileRow
 
   if (!isUserRole(row.role)) {
-    console.error('[auth] Account has an unrecognized role', { role: row.role })
+    console.error('[auth] Account has an unrecognized role', {
+      role: row.role,
+    })
+
     throw new AppError(
       403,
       'INVALID_ROLE',
@@ -84,10 +110,34 @@ export async function getProfileForUser(
     )
   }
 
-  const providerVerificationStatus = row.role === 'provider' ? 'verified' : null
+  let providerVerificationStatus: ProviderVerificationStatus | null = null
+
+  if (row.role === 'provider') {
+    if (!isProviderStatus(row.provider_verification_status)) {
+      console.error(
+        '[auth] Provider has an invalid verification status',
+        {
+          userId,
+          status: row.provider_verification_status,
+        }
+      )
+
+      throw new AppError(
+        403,
+        'PROVIDER_NOT_VERIFIED',
+        'Akun penyedia jasa belum terverifikasi.'
+      )
+    }
+
+    providerVerificationStatus = row.provider_verification_status
+  }
 
   const email = row.email || fallbackEmail
-  const fullName = row.full_name?.trim() || email.split('@')[0] || 'Pengguna LOKA'
+
+  const fullName =
+    row.full_name?.trim() ||
+    email.split('@')[0] ||
+    'Pengguna LOKA'
 
   return {
     id: row.id,
@@ -96,18 +146,25 @@ export async function getProfileForUser(
     role: row.role,
     providerVerificationStatus,
     providerRejectionReason:
-      row.role === 'provider' ? row.provider_rejection_reason : null,
+      row.role === 'provider'
+        ? row.provider_rejection_reason
+        : null,
   }
 }
 
-export function redirectPathFor(profile: AuthProfile): string {
+export function redirectPathFor(
+  profile: AuthProfile
+): string {
   switch (profile.role) {
     case 'customer':
       return '/customer/dashboard'
+
     case 'admin':
       return '/admin/dashboard'
+
     case 'provider':
       return '/provider/dashboard'
+
     default:
       throw new AppError(
         403,

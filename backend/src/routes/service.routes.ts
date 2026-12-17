@@ -1,12 +1,15 @@
+
 import {
   Router,
   type Request,
   type RequestHandler,
 } from 'express'
+
 import { AppError } from '../lib/errors'
 import { asyncHandler, sendSuccess } from '../lib/http'
 import { asString } from '../lib/validation'
 import { requireAuth } from '../middleware/auth.middleware'
+
 import {
   createServiceListing,
   deleteServiceListing,
@@ -20,7 +23,8 @@ import {
 } from '../services/service-listing.service'
 
 const UUID_PATTERN =
-  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
+  /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/
+
 const MIN_SERVICE_NAME_LENGTH = 3
 const MAX_SERVICE_NAME_LENGTH = 100
 const MIN_SERVICE_DESCRIPTION_LENGTH = 10
@@ -32,7 +36,11 @@ function requestBody(req: Request): Record<string, unknown> {
   return (req.body ?? {}) as Record<string, unknown>
 }
 
-export const requireProvider: RequestHandler = (req, _res, next) => {
+export const requireProvider: RequestHandler = (
+  req,
+  _res,
+  next
+) => {
   if (!req.auth) {
     return next(
       new AppError(
@@ -53,14 +61,32 @@ export const requireProvider: RequestHandler = (req, _res, next) => {
     )
   }
 
+  if (
+    req.auth.profile.providerVerificationStatus !== 'verified'
+  ) {
+    return next(
+      new AppError(
+        403,
+        'PROVIDER_NOT_VERIFIED',
+        'Akun penyedia jasa kamu belum terverifikasi.'
+      )
+    )
+  }
+
   return next()
 }
 
 function parseServiceId(rawId: unknown): string {
   const id = asString(rawId).trim()
+
   if (!id || !UUID_PATTERN.test(id)) {
-    throw new AppError(400, 'INVALID_SERVICE_ID', 'Format ID layanan tidak valid.')
+    throw new AppError(
+      400,
+      'INVALID_SERVICE_ID',
+      'Format ID layanan tidak valid.'
+    )
   }
+
   return id
 }
 
@@ -104,9 +130,13 @@ function validateServiceDescription(
 
   if (!description) {
     errors.description = 'Deskripsi layanan wajib diisi.'
-  } else if (description.length < MIN_SERVICE_DESCRIPTION_LENGTH) {
+  } else if (
+    description.length < MIN_SERVICE_DESCRIPTION_LENGTH
+  ) {
     errors.description = `Deskripsi layanan minimal terdiri dari ${MIN_SERVICE_DESCRIPTION_LENGTH} karakter.`
-  } else if (description.length > MAX_SERVICE_DESCRIPTION_LENGTH) {
+  } else if (
+    description.length > MAX_SERVICE_DESCRIPTION_LENGTH
+  ) {
     errors.description = `Deskripsi layanan maksimal ${MAX_SERVICE_DESCRIPTION_LENGTH} karakter.`
   }
 
@@ -131,8 +161,12 @@ function validateServicePrice(
       ? rawPrice
       : Number(String(rawPrice).trim().replace(/[.\s]/g, ''))
 
-  if (!Number.isFinite(parsedPrice) || !Number.isInteger(parsedPrice)) {
-    errors.price = 'Harga layanan harus berupa angka bulat dalam Rupiah.'
+  if (
+    !Number.isFinite(parsedPrice) ||
+    !Number.isInteger(parsedPrice)
+  ) {
+    errors.price =
+      'Harga layanan harus berupa angka bulat dalam Rupiah.'
     return 0
   }
 
@@ -150,10 +184,35 @@ function validateServiceIsActive(
   errors: Record<string, string>
 ): boolean {
   if (typeof rawIsActive !== 'boolean') {
-    errors.isActive = 'Status publikasi layanan harus berupa nilai boolean.'
+    errors.isActive =
+      'Status publikasi layanan harus berupa nilai boolean.'
     return true
   }
+
   return rawIsActive
+}
+
+function throwValidationErrors(
+  errors: Record<string, string>
+): void {
+  if (Object.keys(errors).length === 0) {
+    return
+  }
+
+  const firstMessage =
+    errors.name ??
+    errors.categoryId ??
+    errors.description ??
+    errors.price ??
+    errors.isActive ??
+    'Data layanan tidak valid.'
+
+  throw new AppError(
+    400,
+    'VALIDATION_ERROR',
+    firstMessage,
+    errors
+  )
 }
 
 function parseCreateServicePayload(
@@ -162,25 +221,23 @@ function parseCreateServicePayload(
   const errors: Record<string, string> = {}
 
   const name = validateServiceName(body.name, errors)
-  const categoryId = validateServiceCategoryId(body.categoryId, errors)
-  const description = validateServiceDescription(body.description, errors)
+  const categoryId = validateServiceCategoryId(
+    body.categoryId,
+    errors
+  )
+  const description = validateServiceDescription(
+    body.description,
+    errors
+  )
   const price = validateServicePrice(body.price, errors)
 
   let isActive = true
+
   if (Object.prototype.hasOwnProperty.call(body, 'isActive')) {
     isActive = validateServiceIsActive(body.isActive, errors)
   }
 
-  if (Object.keys(errors).length > 0) {
-    const firstMessage =
-      errors.name ??
-      errors.categoryId ??
-      errors.description ??
-      errors.price ??
-      errors.isActive ??
-      'Data layanan tidak valid.'
-    throw new AppError(400, 'VALIDATION_ERROR', firstMessage, errors)
-  }
+  throwValidationErrors(errors)
 
   return {
     name,
@@ -194,14 +251,26 @@ function parseCreateServicePayload(
 function parseUpdateServicePayload(
   body: Record<string, unknown>
 ): UpdateServiceListingInput {
-  const hasName = Object.prototype.hasOwnProperty.call(body, 'name')
-  const hasCategoryId = Object.prototype.hasOwnProperty.call(body, 'categoryId')
+  const hasName = Object.prototype.hasOwnProperty.call(
+    body,
+    'name'
+  )
+  const hasCategoryId = Object.prototype.hasOwnProperty.call(
+    body,
+    'categoryId'
+  )
   const hasDescription = Object.prototype.hasOwnProperty.call(
     body,
     'description'
   )
-  const hasPrice = Object.prototype.hasOwnProperty.call(body, 'price')
-  const hasIsActive = Object.prototype.hasOwnProperty.call(body, 'isActive')
+  const hasPrice = Object.prototype.hasOwnProperty.call(
+    body,
+    'price'
+  )
+  const hasIsActive = Object.prototype.hasOwnProperty.call(
+    body,
+    'isActive'
+  )
 
   if (
     !hasName &&
@@ -225,11 +294,17 @@ function parseUpdateServicePayload(
   }
 
   if (hasCategoryId) {
-    payload.categoryId = validateServiceCategoryId(body.categoryId, errors)
+    payload.categoryId = validateServiceCategoryId(
+      body.categoryId,
+      errors
+    )
   }
 
   if (hasDescription) {
-    payload.description = validateServiceDescription(body.description, errors)
+    payload.description = validateServiceDescription(
+      body.description,
+      errors
+    )
   }
 
   if (hasPrice) {
@@ -237,19 +312,13 @@ function parseUpdateServicePayload(
   }
 
   if (hasIsActive) {
-    payload.isActive = validateServiceIsActive(body.isActive, errors)
+    payload.isActive = validateServiceIsActive(
+      body.isActive,
+      errors
+    )
   }
 
-  if (Object.keys(errors).length > 0) {
-    const firstMessage =
-      errors.name ??
-      errors.categoryId ??
-      errors.description ??
-      errors.price ??
-      errors.isActive ??
-      'Data layanan tidak valid.'
-    throw new AppError(400, 'VALIDATION_ERROR', firstMessage, errors)
-  }
+  throwValidationErrors(errors)
 
   return payload
 }
@@ -259,10 +328,17 @@ export function createServiceRouter(
 ): Router {
   const router = Router()
 
+  // ==========================================
+  // PUBLIC SERVICE LIST
+  // ==========================================
+
   router.get(
     '/services',
     asyncHandler(async (req, res) => {
-      const categoryId = asString(req.query.categoryId).trim()
+      const categoryId = asString(
+        req.query.categoryId
+      ).trim()
+
       if (categoryId && !UUID_PATTERN.test(categoryId)) {
         throw new AppError(
           400,
@@ -274,9 +350,14 @@ export function createServiceRouter(
       const services = await listPublicServices(
         categoryId ? { categoryId } : undefined
       )
+
       sendSuccess(res, { services })
     })
   )
+
+  // ==========================================
+  // PROVIDER OWN SERVICES
+  // ==========================================
 
   router.get(
     '/services/mine',
@@ -284,22 +365,34 @@ export function createServiceRouter(
     requireProvider,
     asyncHandler(async (req, res) => {
       const auth = req.auth!
+
       const services = await listProviderServices(
         auth.profile.id,
         auth.accessToken
       )
+
       sendSuccess(res, { services })
     })
   )
+
+  // ==========================================
+  // PUBLIC SERVICE DETAIL
+  // ==========================================
 
   router.get(
     '/services/:id',
     asyncHandler(async (req, res) => {
       const id = parseServiceId(req.params.id)
+
       const service = await getServiceListingById(id)
+
       sendSuccess(res, { service })
     })
   )
+
+  // ==========================================
+  // CREATE SERVICE
+  // ==========================================
 
   router.post(
     '/services',
@@ -307,7 +400,11 @@ export function createServiceRouter(
     requireProvider,
     asyncHandler(async (req, res) => {
       const auth = req.auth!
-      const payload = parseCreateServicePayload(requestBody(req))
+
+      const payload = parseCreateServicePayload(
+        requestBody(req)
+      )
+
       const service = await createServiceListing(
         auth.profile.id,
         auth.profile.fullName,
@@ -326,11 +423,19 @@ export function createServiceRouter(
     })
   )
 
+  // ==========================================
+  // UPDATE SERVICE
+  // ==========================================
+
   const handleUpdateService = () =>
     asyncHandler(async (req, res) => {
       const auth = req.auth!
       const id = parseServiceId(req.params.id)
-      const payload = parseUpdateServicePayload(requestBody(req))
+
+      const payload = parseUpdateServicePayload(
+        requestBody(req)
+      )
+
       const service = await updateServiceListing(
         id,
         auth.profile.id,
@@ -350,12 +455,17 @@ export function createServiceRouter(
     requireProvider,
     handleUpdateService()
   )
+
   router.put(
     '/services/:id',
     authMiddleware,
     requireProvider,
     handleUpdateService()
   )
+
+  // ==========================================
+  // DELETE SERVICE
+  // ==========================================
 
   router.delete(
     '/services/:id',
@@ -364,6 +474,7 @@ export function createServiceRouter(
     asyncHandler(async (req, res) => {
       const auth = req.auth!
       const id = parseServiceId(req.params.id)
+
       const service = await deleteServiceListing(
         id,
         auth.profile.id,
@@ -382,4 +493,3 @@ export function createServiceRouter(
 }
 
 export default createServiceRouter()
-
