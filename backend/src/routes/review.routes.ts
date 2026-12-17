@@ -11,6 +11,12 @@ import {
   getReviewByBooking,
   updateReview,
 } from '../services/review.service'
+import {
+  createReviewResponse,
+  deleteReviewResponse,
+  updateReviewResponse,
+} from '../services/review-response.service'
+import { requireProvider } from './service.routes'
 
 const UUID_PATTERN =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[1-5][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i
@@ -155,6 +161,100 @@ export function createReviewRouter(
       sendSuccess(res, {
         deletedId: result.deletedId,
         message: 'Ulasan berhasil ditarik.',
+      })
+    })
+  )
+
+  /**
+   * GET /api/provider/reviews
+   * Protected (Provider): List all reviews & stats for logged-in provider
+   */
+  router.get(
+    '/provider/reviews',
+    authMiddleware,
+    requireProvider,
+    asyncHandler(async (req, res) => {
+      const auth = req.auth!
+      const result = await getProviderReviews(auth.profile.id, auth.accessToken)
+      sendSuccess(res, result)
+    })
+  )
+
+  /**
+   * POST /api/reviews/:id/response
+   * Protected (Provider): Create response to a review on own service
+   */
+  router.post(
+    '/reviews/:id/response',
+    authMiddleware,
+    requireProvider,
+    asyncHandler(async (req: Request, res) => {
+      const auth = req.auth!
+      const reviewId = parseReviewId(req.params.id)
+      const response = await createReviewResponse(
+        reviewId,
+        auth.profile.id,
+        req.body,
+        auth.accessToken
+      )
+
+      sendSuccess(
+        res,
+        {
+          response,
+          message: 'Tanggapan ulasan berhasil dikirim.',
+        },
+        201
+      )
+    })
+  )
+
+  /**
+   * PATCH /api/reviews/:id/response
+   * Protected (Provider): Update own response to a review
+   */
+  router.patch(
+    '/reviews/:id/response',
+    authMiddleware,
+    requireProvider,
+    asyncHandler(async (req: Request, res) => {
+      const auth = req.auth!
+      const reviewId = parseReviewId(req.params.id)
+      const response = await updateReviewResponse(
+        reviewId,
+        auth.profile.id,
+        req.body,
+        auth.accessToken
+      )
+
+      sendSuccess(res, {
+        response,
+        message: 'Tanggapan ulasan berhasil diperbarui.',
+      })
+    })
+  )
+
+  /**
+   * DELETE /api/reviews/:id/response
+   * Protected (Provider): Delete own response to a review
+   */
+  router.delete(
+    '/reviews/:id/response',
+    authMiddleware,
+    requireProvider,
+    asyncHandler(async (req: Request, res) => {
+      const auth = req.auth!
+      const reviewId = parseReviewId(req.params.id)
+      const result = await deleteReviewResponse(
+        reviewId,
+        auth.profile.id,
+        auth.accessToken
+      )
+
+      sendSuccess(res, {
+        deletedId: result.deletedId,
+        reviewId: result.reviewId,
+        message: 'Tanggapan ulasan berhasil dihapus.',
       })
     })
   )

@@ -1,8 +1,9 @@
 'use client'
 
 import Link from 'next/link'
-import { PublicHeader } from '@/components/ui/PublicHeader'
-import { ClockIcon, HeartIcon } from '@/components/ui/AuthIcons'
+import { useRouter } from 'next/navigation'
+import { LokaLogo } from '@/components/ui/LokaLogo'
+import { ArrowLeftIcon, ClockIcon, HeartIcon } from '@/components/ui/AuthIcons'
 import { formatOperatingHours } from '@/lib/operating-hours'
 import { buildWhatsAppUrl, formatWhatsAppDisplay } from '@/lib/whatsapp'
 import { formatRupiah } from '@/data/mock-services'
@@ -28,6 +29,7 @@ interface PublicProviderProfileClientProps {
 export function PublicProviderProfileClient({
   providerId,
 }: PublicProviderProfileClientProps) {
+  const router = useRouter()
   const { provider, services, loading, notFound, error, reload } =
     usePublicProvider(providerId)
   const { isFavorite, getFavoriteByTarget, addFavorite, removeFavorite } =
@@ -48,7 +50,11 @@ export function PublicProviderProfileClient({
   if (loading) {
     return (
       <div className="pub-page">
-        <PublicHeader />
+        <header className="pub-header">
+        <div className="pub-header__inner">
+          <LokaLogo />
+        </div>
+      </header>
         <main className="pub-main">
           <div className="pub-state" role="status" aria-live="polite">
             <span className="auth-spinner auth-spinner--large" aria-hidden="true" />
@@ -63,7 +69,11 @@ export function PublicProviderProfileClient({
   if (notFound) {
     return (
       <div className="pub-page">
-        <PublicHeader />
+        <header className="pub-header">
+        <div className="pub-header__inner">
+          <LokaLogo />
+        </div>
+      </header>
         <main className="pub-main">
           <div className="pub-state pub-state--empty">
             <span className="pub-state__icon" aria-hidden="true">
@@ -86,7 +96,11 @@ export function PublicProviderProfileClient({
   if (error || !provider) {
     return (
       <div className="pub-page">
-        <PublicHeader />
+        <header className="pub-header">
+        <div className="pub-header__inner">
+          <LokaLogo />
+        </div>
+      </header>
         <main className="pub-main">
           <div className="pub-state pub-state--error" role="alert">
             <h1>Gagal memuat profil</h1>
@@ -110,9 +124,41 @@ export function PublicProviderProfileClient({
 
   return (
     <div className="pub-page">
-      <PublicHeader />
+      <header className="pub-header">
+        <div className="pub-header__inner">
+          <LokaLogo />
+        </div>
+      </header>
 
       <main className="pub-main">
+        <div style={{ marginBottom: '14px' }}>
+          <button
+            type="button"
+            onClick={() => {
+              if (window.history.length > 1) {
+                router.back()
+              } else {
+                router.push('/')
+              }
+            }}
+            style={{
+              display: 'inline-flex',
+              alignItems: 'center',
+              gap: '6px',
+              padding: 0,
+              border: 'none',
+              background: 'transparent',
+              color: 'var(--auth-primary, #245b45)',
+              fontSize: '0.9rem',
+              fontWeight: 600,
+              cursor: 'pointer',
+            }}
+          >
+            <ArrowLeftIcon size={16} />
+            <span>Kembali</span>
+          </button>
+        </div>
+
         <section className="pub-hero" aria-labelledby="provider-profile-heading">
           <span className="pub-hero__ring" aria-hidden="true" />
 
@@ -169,7 +215,7 @@ export function PublicProviderProfileClient({
             </div>
           </div>
 
-          <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'center' }}>
+          <div style={{ display: 'flex', gap: '12px', flexWrap: 'wrap', alignItems: 'stretch', marginTop: '20px' }}>
             <a
               className="pub-whatsapp-cta"
               href={buildWhatsAppUrl(
@@ -178,7 +224,7 @@ export function PublicProviderProfileClient({
               )}
               target="_blank"
               rel="noopener noreferrer"
-              style={{ flex: 1, minWidth: '220px' }}
+              style={{ flex: 1, minWidth: '220px', marginTop: 0 }}
             >
               <WhatsAppIcon size={20} />
               <span>Hubungi via WhatsApp</span>
@@ -338,7 +384,6 @@ export function PublicProviderProfileClient({
 
       <footer className="pub-footer">
         <p>© {new Date().getFullYear()} LOKA. Tumbuh bersama potensi lokal.</p>
-        <Link href="/">Kembali ke beranda</Link>
       </footer>
     </div>
   )

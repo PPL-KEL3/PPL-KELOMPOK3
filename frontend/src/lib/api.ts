@@ -1,4 +1,10 @@
 import type { AuthUser } from './auth-types'
+import type {
+  CreateOfferPayload,
+  OpenRequestOfferItem,
+  ProviderOpenRequestItem,
+  UpdateOfferPayload,
+} from '@/types/open-request-offer'
 import type { Category } from '@/types/category'
 import type {
   OperatingHours,
@@ -8,7 +14,16 @@ import type {
 import type { AddOnItem } from '@/types/addon'
 import type { PackageItem } from '@/types/package'
 import type { PortfolioContentType, PortfolioItem } from '@/types/portfolio'
-import type { ServiceItem, ServiceSearchFilters } from '@/types/service'
+import type {
+  PromotionDiscountType,
+  PromotionItem,
+  PublicPromotionItem,
+} from '@/types/promotion'
+import type {
+  ServiceItem,
+  ServiceSearchFilters,
+  ServiceSearchItem,
+} from '@/types/service'
 import type { SavedSearchItem } from '@/types/saved-search'
 import type { BookingDetailData, BookingDraft } from '@/types/booking'
 import type {
@@ -26,6 +41,8 @@ import type {
   VerificationUploadUrlResult,
 } from '@/types/provider-verification'
 import type { BookingRequirementsValue } from '@/types/booking-requirements'
+import type { CreatePlanInput, PlanSchedule, RecurringPlan, RecurringPlanRepository } from '@/types/recurring-plan'
+import type { OpenRequestItem, OpenRequestRepository } from '@/types/open-request'
 import type {
   FavoriteItem,
   FavoriteItemType,
@@ -34,6 +51,8 @@ import type {
 } from '@/types/favorite'
 import type {
   ReviewItem,
+  ReviewResponseItem,
+  ReviewResponsePayload,
   ProviderReviewStats,
   CreateReviewPayload,
   UpdateReviewPayload,
@@ -209,6 +228,46 @@ export const authApi = {
   },
 }
 
+export const recurringPlanApi: RecurringPlanRepository & { get(id: string): Promise<RecurringPlan> } = {
+  async list() {
+    return (await request<{ plans: RecurringPlan[] }>('/recurring-plans')).plans
+  },
+  async get(id: string) {
+    return (await request<{ plan: RecurringPlan }>(`/recurring-plans/${encodeURIComponent(id)}`)).plan
+  },
+  async create(input: CreatePlanInput) {
+    return (await request<{ plan: RecurringPlan }>('/recurring-plans', { method: 'POST', body: JSON.stringify(input) })).plan
+  },
+  async update(id: string, input: PlanSchedule) {
+    return (await request<{ plan: RecurringPlan }>(`/recurring-plans/${encodeURIComponent(id)}`, { method: 'PATCH', body: JSON.stringify(input) })).plan
+  },
+  async cancel(id: string) {
+    return (await request<{ plan: RecurringPlan }>(`/recurring-plans/${encodeURIComponent(id)}/cancel`, { method: 'POST' })).plan
+  },
+}
+
+export const openRequestApi: OpenRequestRepository = {
+  async listMine() {
+    return (await request<{ requests: OpenRequestItem[] }>('/open-requests')).requests
+  },
+  async get(id) {
+    return (await request<{ request: OpenRequestItem }>(`/open-requests/${encodeURIComponent(id)}`)).request
+  },
+  async create(input) {
+    return (await request<{ request: OpenRequestItem }>('/open-requests', { method: 'POST', body: JSON.stringify(input) })).request
+  },
+  async update(id, input, version) {
+    return (await request<{ request: OpenRequestItem }>(`/open-requests/${encodeURIComponent(id)}`, {
+      method: 'PATCH', body: JSON.stringify({ ...input, version }),
+    })).request
+  },
+  async finish(id, version) {
+    return (await request<{ request: OpenRequestItem }>(`/open-requests/${encodeURIComponent(id)}/cancel`, {
+      method: 'POST', body: JSON.stringify({ version }),
+    })).request
+  },
+}
+
 export interface CategoryListResult {
   categories: Category[]
 }
@@ -272,6 +331,15 @@ export interface ServiceListResult {
   total?: number
 }
 
+export interface ServiceSearchResult extends ServiceListResult {
+  services: ServiceSearchItem[]
+}
+
+interface ServiceSearchWireResult extends ServiceListResult {
+  // Older search responses may omit promotion.
+  services: Array<ServiceItem & { promotion?: ServiceSearchItem['promotion'] }>
+}
+
 export interface ServiceItemResult {
   service: ServiceItem
   message?: string
@@ -299,7 +367,9 @@ export const serviceApi = {
     return request<ServiceListResult>(`/services${query}`)
   },
 
-  search(filters: Partial<ServiceSearchFilters>) {
+  async search(
+    filters: Partial<ServiceSearchFilters>
+  ): Promise<ServiceSearchResult> {
     const params = new URLSearchParams()
     if (filters.q?.trim()) params.set('q', filters.q.trim())
     if (filters.categoryId?.trim()) {
@@ -312,7 +382,16 @@ export const serviceApi = {
       params.set('radiusKm', filters.radiusKm.trim())
     }
     const qs = params.toString()
-    return request<ServiceListResult>(`/services/search${qs ? `?${qs}` : ''}`)
+    const result = await request<ServiceSearchWireResult>(
+      `/services/search${qs ? `?${qs}` : ''}`
+    )
+    return {
+      ...result,
+      services: result.services.map((service) => ({
+        ...service,
+        promotion: service.promotion ?? null,
+      })),
+    }
   },
 
   listMine() {
@@ -415,6 +494,7 @@ export const bookingApi = {
       method: 'POST',
       body: JSON.stringify({
         serviceId: input.serviceId,
+        recurringPlanId: input.recurringPlanId,
         packageId: input.packageId || null,
         workDate: input.workDate,
         workTime: input.workTime,
@@ -681,6 +761,78 @@ export const addOnApi = {
   remove(id: string) {
     return request<AddOnDeleteApiResult>(
       `/add-ons/${encodeURIComponent(id)}`,
+      {
+        method: 'DELETE',
+      }
+    )
+  },
+}
+
+export interface PublicPromotionListResult {
+  promotions: PublicPromotionItem[]
+}
+
+export interface PromotionListResult {
+  promotions: PromotionItem[]
+}
+
+export interface PromotionItemResult {
+  promotion: PromotionItem
+  message: string
+}
+
+export interface PromotionDeleteApiResult extends PromotionItemResult {
+  deletedId: string
+}
+
+export interface PromotionMutationPayload {
+  serviceId: string
+  name: string
+  description?: string | null
+  discountType: PromotionDiscountType
+  discountValue: number
+  /** Inclusive calendar dates in WIB (YYYY-MM-DD). */
+  startDate: string
+  endDate: string
+  isActive?: boolean
+}
+
+export type PromotionUpdatePayload =
+  Partial<Omit<PromotionMutationPayload, 'serviceId'>> & { serviceId?: never }
+
+export const promotionApi = {
+  listByService(serviceId: string) {
+    return request<PublicPromotionListResult>(
+      `/services/${encodeURIComponent(serviceId)}/promotions`
+    )
+  },
+
+  listMine(serviceId: string) {
+    return request<PromotionListResult>(
+      `/promotions/mine?serviceId=${encodeURIComponent(serviceId)}`
+    )
+  },
+
+  create(input: PromotionMutationPayload) {
+    return request<PromotionItemResult>('/promotions', {
+      method: 'POST',
+      body: JSON.stringify(input),
+    })
+  },
+
+  update(id: string, input: PromotionUpdatePayload) {
+    return request<PromotionItemResult>(
+      `/promotions/${encodeURIComponent(id)}`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(input),
+      }
+    )
+  },
+
+  remove(id: string) {
+    return request<PromotionDeleteApiResult>(
+      `/promotions/${encodeURIComponent(id)}`,
       {
         method: 'DELETE',
       }
@@ -1202,6 +1354,41 @@ export const reviewsApi = {
       }
     )
   },
+
+  getMyProviderReviews() {
+    return request<{ reviews: ReviewItem[]; stats: ProviderReviewStats }>(
+      '/provider/reviews'
+    )
+  },
+
+  createResponse(reviewId: string, payload: ReviewResponsePayload) {
+    return request<{ response: ReviewResponseItem; message: string }>(
+      `/reviews/${encodeURIComponent(reviewId)}/response`,
+      {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      }
+    )
+  },
+
+  updateResponse(reviewId: string, payload: ReviewResponsePayload) {
+    return request<{ response: ReviewResponseItem; message: string }>(
+      `/reviews/${encodeURIComponent(reviewId)}/response`,
+      {
+        method: 'PATCH',
+        body: JSON.stringify(payload),
+      }
+    )
+  },
+
+  deleteResponse(reviewId: string) {
+    return request<{ deletedId: string; reviewId: string; message: string }>(
+      `/reviews/${encodeURIComponent(reviewId)}/response`,
+      {
+        method: 'DELETE',
+      }
+    )
+  },
 }
 
 export interface SavedSearchMutationPayload {
@@ -1251,6 +1438,50 @@ export const savedSearchApi = {
     }>(`/saved-searches/${encodeURIComponent(id)}`, {
       method: 'DELETE',
     })
+  },
+}
+
+export const openRequestOfferApi = {
+  listOpenRequests() {
+    return request<{ requests: ProviderOpenRequestItem[] }>('/provider/open-requests')
+  },
+
+  listMyOffers() {
+    return request<{ offers: OpenRequestOfferItem[] }>('/provider/offers')
+  },
+
+  createOffer(requestId: string, payload: CreateOfferPayload) {
+    return request<{ offer: OpenRequestOfferItem; message: string }>(
+      `/open-requests/${encodeURIComponent(requestId)}/offers`,
+      { method: 'POST', body: JSON.stringify(payload) }
+    )
+  },
+
+  updateOffer(offerId: string, payload: UpdateOfferPayload) {
+    return request<{ offer: OpenRequestOfferItem; message: string }>(
+      `/offers/${encodeURIComponent(offerId)}`,
+      { method: 'PATCH', body: JSON.stringify(payload) }
+    )
+  },
+
+  withdrawOffer(offerId: string) {
+    return request<{ offer: OpenRequestOfferItem; message: string }>(
+      `/offers/${encodeURIComponent(offerId)}/withdraw`,
+      { method: 'POST' }
+    )
+  },
+
+  listOffersForRequest(requestId: string) {
+    return request<{ offers: OpenRequestOfferItem[] }>(
+      `/open-requests/${encodeURIComponent(requestId)}/offers`
+    )
+  },
+
+  acceptOffer(offerId: string) {
+    return request<{ offer: OpenRequestOfferItem; message: string }>(
+      `/offers/${encodeURIComponent(offerId)}/accept`,
+      { method: 'POST' }
+    )
   },
 }
 
